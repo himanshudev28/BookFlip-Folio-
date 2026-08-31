@@ -1,0 +1,138 @@
+/* ---------------------------------------------------------------------------
+   Folio — design tokens
+   Single source of truth for the palette. Components must never hard-code a
+   colour; every surface, rule and ink value comes from here.
+
+   Direction (spec §33): warm neutrals, parchment ground, deep charcoal ink,
+   muted stone secondaries, one deep burgundy accent. Dark mode is a
+   late-night reading room — warm blacks and soft cream — not a dashboard.
+--------------------------------------------------------------------------- */
+
+:root {
+  color-scheme: light;
+
+  /* Grounds ------------------------------------------------------------- */
+  --ground: #f2ece1; /* the desk the app sits on */
+  --surface: #f8f4ec; /* panels, sheets, shelf backing */
+  --surface-raised: #fdfaf4; /* things lifted off the desk */
+  --surface-sunken: #eae3d5; /* wells, inputs, shelf recesses */
+  --paper: #fdfaf4; /* reader page stock */
+  --paper-edge: #e7ded0; /* the page block seen from the side */
+
+  /* Ink ----------------------------------------------------------------- */
+  --ink: #211d19; /* primary text */
+  --ink-secondary: #5f5548; /* supporting text */
+  --ink-muted: #8b8072; /* metadata, captions */
+  --ink-faint: #b3a898; /* placeholders, disabled */
+
+  /* Structure ----------------------------------------------------------- */
+  --rule: #e2d9c9; /* hairlines */
+  --rule-strong: #d0c4b0;
+
+  /* Accent — used sparingly, and never as a gradient ---------------------- */
+  --accent: #7d2f38; /* deep burgundy */
+  --accent-hover: #6a2730;
+  --accent-ink: #fdfaf4; /* text on accent */
+  --accent-wash: rgba(125, 47, 56, 0.08);
+
+  /* Highlight inks (spec §14) ------------------------------------------- */
+  --hl-yellow: rgba(226, 183, 63, 0.38);
+  --hl-green: rgba(122, 164, 96, 0.34);
+  --hl-blue: rgba(96, 142, 186, 0.32);
+  --hl-pink: rgba(203, 108, 138, 0.32);
+
+  /* Shadows — warm, never neutral grey ---------------------------------- */
+  --shadow-color: 28 20 12;
+  --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.06);
+  --shadow-lift: 0 2px 4px rgb(var(--shadow-color) / 0.06), 0 8px 18px rgb(var(--shadow-color) / 0.08);
+  --shadow-raised: 0 4px 8px rgb(var(--shadow-color) / 0.08), 0 18px 40px rgb(var(--shadow-color) / 0.13);
+  --shadow-book: 0 2px 3px rgb(var(--shadow-color) / 0.1), 0 12px 22px rgb(var(--shadow-color) / 0.14);
+  --shadow-book-lifted: 0 6px 10px rgb(var(--shadow-color) / 0.11), 0 26px 46px rgb(var(--shadow-color) / 0.2);
+
+  /* Paper grain overlay strength ---------------------------------------- */
+  --grain-opacity: 0.5;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+
+  --ground: #12100e;
+  --surface: #191512;
+  --surface-raised: #221d19;
+  --surface-sunken: #0d0b0a;
+  --paper: #1a1613;
+  --paper-edge: #2b241e;
+
+  --ink: #ece2d3;
+  --ink-secondary: #b3a693;
+  --ink-muted: #8a7e6e;
+  --ink-faint: #5e564b;
+
+  --rule: #2c2620;
+  --rule-strong: #3d352c;
+
+  --accent: #c07681;
+  --accent-hover: #cf8791;
+  --accent-ink: #17120f;
+  --accent-wash: rgba(192, 118, 129, 0.12);
+
+  --hl-yellow: rgba(226, 183, 63, 0.3);
+  --hl-green: rgba(122, 164, 96, 0.28);
+  --hl-blue: rgba(122, 162, 202, 0.28);
+  --hl-pink: rgba(203, 108, 138, 0.28);
+
+  --shadow-color: 0 0 0;
+  --shadow-sm: 0 1px 2px rgb(var(--shadow-color) / 0.3);
+  --shadow-lift: 0 2px 4px rgb(var(--shadow-color) / 0.3), 0 8px 18px rgb(var(--shadow-color) / 0.35);
+  --shadow-raised: 0 4px 8px rgb(var(--shadow-color) / 0.35), 0 18px 40px rgb(var(--shadow-color) / 0.5);
+  --shadow-book: 0 2px 3px rgb(var(--shadow-color) / 0.4), 0 12px 22px rgb(var(--shadow-color) / 0.5);
+  --shadow-book-lifted: 0 6px 10px rgb(var(--shadow-color) / 0.45), 0 26px 46px rgb(var(--shadow-color) / 0.6);
+
+  --grain-opacity: 0.28;
+}
+
+/* Fallback for the split second before the inline script runs, and for any
+   context where it did not (no-JS, print). Never the only definition. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']):not([data-theme='dark']) {
+    color-scheme: dark;
+    --ground: #12100e;
+    --surface: #191512;
+    --surface-raised: #221d19;
+    --surface-sunken: #0d0b0a;
+    --paper: #1a1613;
+    --paper-edge: #2b241e;
+    --ink: #ece2d3;
+    --ink-secondary: #b3a693;
+    --ink-muted: #8a7e6e;
+    --ink-faint: #5e564b;
+    --rule: #2c2620;
+    --rule-strong: #3d352c;
+    --accent: #c07681;
+    --accent-hover: #cf8791;
+    --accent-ink: #17120f;
+    --accent-wash: rgba(192, 118, 129, 0.12);
+    --shadow-color: 0 0 0;
+    --grain-opacity: 0.28;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Reader paper themes (spec §18 → Background: Paper / Warm / Dark).
+   Scoped so the reader can carry its own stock independent of app chrome.
+--------------------------------------------------------------------------- */
+[data-paper='paper'] {
+  --paper: #fdfaf4;
+  --paper-edge: #e7ded0;
+  --paper-ink: #211d19;
+}
+[data-paper='warm'] {
+  --paper: #f6ecd9;
+  --paper-edge: #e3d4b8;
+  --paper-ink: #2c2419;
+}
+[data-paper='dark'] {
+  --paper: #1a1613;
+  --paper-edge: #2b241e;
+  --paper-ink: #ddd2c2;
+}
