@@ -13,3 +13,7 @@ node_modules/.tmp
 # Byte-compiled helper scripts
 __pycache__
 *.pyc
+
+# Working notes and the original spec — kept locally, not published
+Build a Premium Local-First PDF Book Reading Web App + PWA.md
+imp.md
