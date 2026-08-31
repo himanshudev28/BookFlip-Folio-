@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#f4efe6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14110f" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="Folio — your books, beautifully yours. Read your PDFs like books. Keep them close, private, and available offline."
+    />
+    <title>Folio</title>
+
+    <!--
+      The mark, at every size a browser asks for.
+
+      The SVG is the one that matters: it is the tab icon on every modern
+      desktop browser and stays crisp at any zoom. The 32px PNG is the fallback
+      for browsers that will not take an SVG favicon, and the 180px one is what
+      iOS puts on the home screen — without it, "Add to Home Screen" saves a
+      screenshot of the page instead of the icon.
+    -->
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/icon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <link rel="mask-icon" href="/icon.svg" color="#7d2f38" />
+
+    <!--
+      iOS has no manifest support worth the name: standalone display, the
+      status bar treatment and the home-screen name all have to be said here,
+      or an installed Folio opens in a Safari chrome with an address bar.
+    -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Folio" />
+    <meta name="application-name" content="Folio" />
+    <script>
+      // Apply the stored theme before first paint so there is no flash of the
+      // wrong paper. Mirrors resolveTheme() in src/lib/theme.ts.
+      ;(function () {
+        try {
+          var stored = localStorage.getItem('folio.theme')
+          var mode = stored === 'light' || stored === 'dark' ? stored : null
+          if (!mode) {
+            mode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+          }
+          document.documentElement.dataset.theme = mode
+        } catch (e) {
+          document.documentElement.dataset.theme = 'light'
+        }
+      })()
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

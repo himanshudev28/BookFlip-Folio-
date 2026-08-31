@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-ssr
+dev-dist
+*.local
+.DS_Store
+.vite
+node_modules/.tmp
+
+# Agent/editor local config, not project source
+.claude
+
+# Byte-compiled helper scripts
+__pycache__
+*.pyc
