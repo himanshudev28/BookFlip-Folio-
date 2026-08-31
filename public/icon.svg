@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Folio">
+  <defs>
+    <linearGradient id="cloth" x1="0" y1="0" x2="0.7" y2="1">
+      <stop offset="0" stop-color="#7d323a"/>
+      <stop offset="0.5" stop-color="#6d2b32"/>
+      <stop offset="1" stop-color="#4c1c22"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#cloth)"/>
+  <!-- the spine of a closed book, standing at the left edge -->
+  <rect x="96" y="104" width="26" height="304" rx="4" fill="#3c151a" opacity="0.85"/>
+  <rect x="122" y="104" width="8" height="304" fill="#e6cfa8" opacity="0.16"/>
+  <!-- blind-stamped rule, as on a cloth binding -->
+  <rect x="150" y="128" width="266" height="256" rx="6" fill="none" stroke="#e6cfa8" stroke-opacity="0.32" stroke-width="3"/>
+  <text x="283" y="330" font-family="Instrument Serif, Iowan Old Style, Georgia, serif"
+        font-size="248" fill="#e6cfa8" text-anchor="middle">F</text>
+</svg>
