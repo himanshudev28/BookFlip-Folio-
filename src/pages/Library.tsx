@@ -54,7 +54,7 @@ export function LibraryPage() {
       <DropZone onFiles={(files) => void importFiles(files)} />
       <input ref={fileRef} type="file" accept="application/pdf" multiple onChange={pickFiles} className="hidden" />
 
-      <div className="mx-auto max-w-[1180px] px-6 pb-28 pt-10 md:px-10 md:pb-16 md:pt-14">
+      <div className="mx-auto max-w-[1180px] px-6 pb-28 pt-6 md:px-10 md:pb-16 md:pt-14">
         <header className="mb-10 flex flex-wrap items-end justify-between gap-6">
           <div>
             <h1 className="text-display leading-none">My Library</h1>

@@ -47,7 +47,7 @@ export function BookmarksPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-[820px] px-6 pb-28 pt-10 md:px-10 md:pb-16 md:pt-14">
+      <div className="mx-auto max-w-[820px] px-6 pb-28 pt-6 md:px-10 md:pb-16 md:pt-14">
         <header className="mb-9">
           <h1 className="text-display leading-none">Bookmarks</h1>
           <p className="mt-2 text-[0.875rem] text-ink-muted">Pages you folded down.</p>

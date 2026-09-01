@@ -19,6 +19,13 @@ const PRIMARY = [
  * "Welcome back". A narrow column of quiet labels on the left, and on mobile a
  * compact bottom bar. The active item is marked with a burgundy rule at the
  * binding edge, animated between items with a shared layout id.
+ *
+ * Mobile carries a slim top bar as well, and it is not decoration. The rail
+ * holds two things the bottom bar does not — the mark, which is the way home,
+ * and Settings — and the rail is `md:flex`. Without the top bar, Settings is
+ * not merely hard to find on a phone: there is no route to it at all. The
+ * bottom bar stays at four, because Settings is not a place you go as often as
+ * the four that are there, and a fifth tab would cramp all of them to say so.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const location = useLocation()
@@ -47,7 +54,27 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      <main className="min-w-0 flex-1 pb-[env(safe-area-inset-bottom)]">{children}</main>
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile top bar */}
+        <header className="sticky top-0 z-40 flex items-center justify-between gap-3 border-b border-[var(--rule)] bg-[var(--surface)]/92 px-5 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden">
+          <div className="py-2.5">
+            <Wordmark size="sm" to="/" />
+          </div>
+
+          <NavLink
+            to="/settings"
+            aria-label="Settings"
+            className={cn(
+              '-mr-2 grid h-10 w-10 place-items-center rounded-full transition-colors duration-150',
+              location.pathname.startsWith('/settings') ? 'text-[var(--accent)]' : 'text-ink-muted',
+            )}
+          >
+            <SettingsIcon size={19} strokeWidth={1.7} />
+          </NavLink>
+        </header>
+
+        <main className="min-w-0 flex-1 pb-[env(safe-area-inset-bottom)]">{children}</main>
+      </div>
 
       {/* Mobile bottom bar */}
       <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-[var(--rule)] bg-[var(--surface)]/92 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden">

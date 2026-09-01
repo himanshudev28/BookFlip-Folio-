@@ -62,7 +62,7 @@ export function DiscoverPage() {
 
   return (
     <AppShell>
-      <div className="mx-auto max-w-[1180px] px-6 pb-28 pt-10 md:px-10 md:pb-16 md:pt-14">
+      <div className="mx-auto max-w-[1180px] px-6 pb-28 pt-6 md:px-10 md:pb-16 md:pt-14">
         <header className="mb-9">
           <h1 className="text-display leading-none">Find something worth reading.</h1>
           <p className="mt-2 max-w-[46ch] text-[0.875rem] leading-relaxed text-ink-muted">
