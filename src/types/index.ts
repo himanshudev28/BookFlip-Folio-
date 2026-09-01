@@ -115,7 +115,13 @@ export interface StoredAsset {
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system'
-export type PageMode = 'single' | 'double'
+/**
+ * `scroll` is not a third way of laying out a book — it is the choice to stop
+ * treating the PDF as one. Technical documents are read by scanning up and
+ * down, and a page-turn between every screenful of a reference manual is an
+ * obstacle rather than a pleasure.
+ */
+export type PageMode = 'single' | 'double' | 'scroll'
 export type PaperMode = 'paper' | 'warm' | 'dark'
 export type AnimationMode = 'realistic' | 'reduced' | 'off'
 /**

@@ -103,6 +103,7 @@ export function useReader({ bookId, pageMode, zoomMode, customZoom, viewport }: 
 
   const pageCount = doc?.numPages ?? book?.pageCount ?? 0
   const isDouble = pageMode === 'double'
+  const isScroll = pageMode === 'scroll'
 
   /**
    * Fits the book to the viewport.
@@ -116,7 +117,10 @@ export function useReader({ bookId, pageMode, zoomMode, customZoom, viewport }: 
 
     const perPageWidth = isDouble ? viewport.width / 2 : viewport.width
     const fitWidth = perPageWidth / baseSize.width
-    const fitPage = Math.min(fitWidth, viewport.height / baseSize.height)
+    // Scrolling has no page to fit: the column is as tall as the book. Fitting
+    // to height there would shrink every page to a postcard and leave most of
+    // the width empty, so "fit page" and "fit width" are the same thing.
+    const fitPage = isScroll ? fitWidth : Math.min(fitWidth, viewport.height / baseSize.height)
 
     let scale: number
     if (zoomMode === 'fit-width') scale = fitWidth
@@ -132,18 +136,23 @@ export function useReader({ bookId, pageMode, zoomMode, customZoom, viewport }: 
       pageWidth: Math.floor(baseSize.width * scale),
       pageHeight: Math.floor(baseSize.height * scale),
     }
-  }, [baseSize, viewport.width, viewport.height, isDouble, zoomMode, customZoom])
+  }, [baseSize, viewport.width, viewport.height, isDouble, isScroll, zoomMode, customZoom])
 
   const spread = spreadForPage(page)
   const pages = useMemo(() => spreadPages(spread, pageCount), [spread, pageCount])
 
   /** Pages that must stay resident: what is shown, plus what a turn will reveal. */
   const activeWindow = useMemo(() => {
+    // Scrolling shows parts of several pages at once and moves continuously, so
+    // the resident window is wider and reaches further ahead than behind.
+    if (isScroll) {
+      return [page - 2, page - 1, page, page + 1, page + 2, page + 3].filter((n) => n >= 1 && n <= pageCount)
+    }
     if (!isDouble) return [page - 1, page, page + 1].filter((n) => n >= 1 && n <= pageCount)
     const { left, right } = pages
     const window_ = [left, right, (right ?? 0) + 1, (right ?? 0) + 2, (left ?? 0) - 1, (left ?? 0) - 2]
     return [...new Set(window_.filter((n): n is number => n !== null && n >= 1 && n <= pageCount))]
-  }, [isDouble, page, pages, pageCount])
+  }, [isDouble, isScroll, page, pages, pageCount])
 
   useEffect(() => {
     if (!doc || !geometry) return

@@ -13,6 +13,8 @@ import {
   Settings2,
 } from 'lucide-react'
 import { BookSpread } from '@/components/reader/BookSpread'
+import { ScrollReader } from '@/components/reader/ScrollReader'
+import { cn } from '@/lib/cn'
 import { SelectionToolbar } from '@/components/reader/SelectionToolbar'
 import { NoteDialog } from '@/components/reader/NoteDialog'
 import { InkToolbar } from '@/components/reader/InkToolbar'
@@ -63,7 +65,11 @@ export function ReaderPage() {
 
   // Narrow viewports always read single-page, whatever the stored preference.
   const canDouble = stage.width >= DOUBLE_PAGE_MIN_WIDTH
-  const pageMode = canDouble ? settings.pageMode : 'single'
+  // Only the *spread* needs the width. Narrowing used to force 'single'
+  // outright, which silently took scrolling away on every phone — the device
+  // where a continuous column is most often what someone wants.
+  const pageMode = settings.pageMode === 'double' && !canDouble ? 'single' : settings.pageMode
+  const isScroll = pageMode === 'scroll'
 
   const { book, doc, ready, error, page, pageCount, geometry, goToPage, step, canGoNext, canGoPrev, progress } =
     useReader({
@@ -156,11 +162,22 @@ export function ReaderPage() {
   }, [ready, book, resumeAsked, params, goToPage])
 
   /** Turns are dispatched to the spread so buttons and keys animate like a drag. */
-  const requestTurn = useCallback((direction: 1 | -1) => {
-    bookRef.current
-      ?.querySelector('[data-book]')
-      ?.dispatchEvent(new CustomEvent('folio:turn', { detail: direction }))
-  }, [])
+  const requestTurn = useCallback(
+    (direction: 1 | -1) => {
+      // A scrolling column has no sheet to animate, and no `[data-book]` to
+      // dispatch to — the request is simply a move, and ScrollReader animates
+      // the travel to it. Without this branch the page buttons and the arrow
+      // keys are silently dead in scroll mode.
+      if (isScroll) {
+        step(direction)
+        return
+      }
+      bookRef.current
+        ?.querySelector('[data-book]')
+        ?.dispatchEvent(new CustomEvent('folio:turn', { detail: direction }))
+    },
+    [isScroll, step],
+  )
 
   const chooseTool = useCallback((next: ActiveTool) => {
     setTool(next)
@@ -333,9 +350,32 @@ export function ReaderPage() {
         ref={stageRef}
         // `relative z-10`: the backdrop is an absolutely positioned sibling, and
         // an in-flow block would otherwise paint underneath it.
-        className="relative z-10 grid flex-1 place-items-center overflow-hidden px-4 pb-20 pt-16 md:px-8 md:pb-16 md:pt-14"
+        className={cn(
+          'relative z-10 flex-1 overflow-hidden px-4 pb-20 pt-16 md:px-8 md:pb-16 md:pt-14',
+          // A spread is centred in the stage; a column fills it and scrolls.
+          isScroll ? 'flex flex-col' : 'grid place-items-center',
+        )}
       >
         <SearchHitsContext.Provider value={searchHits}>
+        {isScroll ? (
+          doc && geometry && ready ? (
+            <ScrollReader
+              doc={doc}
+              geometry={geometry}
+              page={page}
+              pageCount={pageCount}
+              onPageChange={goToPage}
+              bookId={bookId}
+              tool={tool}
+              inkColor={inkColor}
+              inkWidth={inkWidth}
+            />
+          ) : (
+            <div className="grid flex-1 place-items-center">
+              <OpeningBook />
+            </div>
+          )
+        ) : (
         <div ref={bookRef}>
           {doc && geometry && ready ? (
             <BookSpread
@@ -360,6 +400,7 @@ export function ReaderPage() {
             <OpeningBook />
           )}
         </div>
+        )}
         </SearchHitsContext.Provider>
       </div>
 

@@ -74,17 +74,25 @@ export function ReaderSettings({ settings, canDouble }: { settings: Settings; ca
 
   return (
     <div>
-      {canDouble && (
-        <Choice<PageMode>
-          label="Page layout"
-          value={settings.pageMode}
-          onChange={(pageMode) => set({ pageMode })}
-          options={[
-            { value: 'single', label: 'Single' },
-            { value: 'double', label: 'Two-page' },
-          ]}
-        />
-      )}
+      {/* Scrolling is offered at every width. Only the spread needs the room,
+          and a phone is where a continuous column is most often wanted. */}
+      <Choice<PageMode>
+        label="Page layout"
+        value={settings.pageMode}
+        onChange={(pageMode) => set({ pageMode })}
+        options={
+          canDouble
+            ? [
+                { value: 'single', label: 'Single' },
+                { value: 'double', label: 'Book' },
+                { value: 'scroll', label: 'Scroll' },
+              ]
+            : [
+                { value: 'single', label: 'Single' },
+                { value: 'scroll', label: 'Scroll' },
+              ]
+        }
+      />
 
       <Choice<PaperMode>
         label="Paper"
