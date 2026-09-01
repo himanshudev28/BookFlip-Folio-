@@ -3,6 +3,7 @@ import type { PdfDocument } from '@/lib/pdf/PdfDocument'
 import { RenderCancelled } from '@/lib/pdf/PdfDocument'
 import { buildTextLayer, TEXT_LAYER_CLASS } from '@/lib/pdf/textLayer'
 import { HighlightLayer } from './HighlightLayer'
+import { SearchHitLayer } from './SearchHitLayer'
 import { AnnotationLayer, type ActiveTool } from './AnnotationLayer'
 import type { InkColor } from '@/types'
 
@@ -96,6 +97,10 @@ export const PageSurface = memo(function PageSurface({
     >
       <div ref={canvasHost} style={{ position: 'absolute', inset: 0, lineHeight: 0 }} />
       {bookId && <HighlightLayer bookId={bookId} pageNumber={pageNumber} />}
+      {/* Takes no props but the page number: it reads the current search from
+          context, so this component's memo — which the page turn depends on —
+          is never invalidated by a keystroke in the search box. */}
+      <SearchHitLayer pageNumber={pageNumber} />
       <div ref={textHost} className={TEXT_LAYER_CLASS} data-inert={inert || tool !== null || undefined} />
       {bookId && (
         <AnnotationLayer

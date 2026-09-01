@@ -9,6 +9,7 @@ import {
   Maximize2,
   Minimize2,
   PenLine,
+  Search,
   Settings2,
 } from 'lucide-react'
 import { BookSpread } from '@/components/reader/BookSpread'
@@ -18,6 +19,8 @@ import { InkToolbar } from '@/components/reader/InkToolbar'
 import type { ActiveTool } from '@/components/reader/AnnotationLayer'
 import { ReaderSettings } from '@/components/reader/ReaderSettings'
 import { ReaderBackdrop } from '@/components/reader/ReaderBackdrop'
+import { SearchPanel } from '@/components/reader/SearchPanel'
+import { SearchHitsContext, useBookSearch, useSearchHitsValue } from '@/hooks/useBookSearch'
 import { useBackdrop } from '@/hooks/useBackdrop'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
@@ -46,6 +49,7 @@ export function ReaderPage() {
 
   const [stageRef, stage] = useElementSize<HTMLDivElement>()
   const backdropUrl = useBackdrop(settings.backdrop)
+  const [searchOpen, setSearchOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [resumeAsked, setResumeAsked] = useState(false)
   const [resumeAt, setResumeAt] = useState<number | null>(null)
@@ -73,6 +77,29 @@ export function ReaderPage() {
       // 48px, which on a 390px phone is 14% of the whole reading area.
       viewport: { width: stage.width, height: stage.height },
     })
+
+  const search = useBookSearch(doc)
+  const searchHits = useSearchHitsValue(search.hitsByPage, search.activeHit)
+
+  /**
+   * Jumping to a result.
+   *
+   * `goToPage`, not a page turn: a result forty pages away should not animate
+   * forty sheets, and the reader asked to *be* somewhere rather than to travel
+   * there. The panel stays open, because finding one match is rarely the end of
+   * looking.
+   */
+  const jumpToHit = useCallback(
+    (hit: { pageNumber: number }) => {
+      goToPage(hit.pageNumber)
+    },
+    [goToPage],
+  )
+
+  const closeSearch = useCallback(() => {
+    setSearchOpen(false)
+    search.clear()
+  }, [search])
 
   const bookmarks = useBookBookmarks(bookId)
   const isBookmarked = bookmarks?.some((b) => b.pageNumber === page) ?? false
@@ -168,6 +195,18 @@ export function ReaderPage() {
       const target = e.target as HTMLElement
       if (target.closest('input, textarea, [contenteditable]')) return
 
+      // Search inside the book, on the shortcut every reader already knows.
+      // Checked before the switch because the browser's own find bar is the
+      // wrong tool here — it can only see the page currently rasterised.
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'f' || e.key === 'F')) {
+        e.preventDefault()
+        setSearchOpen(true)
+        return
+      }
+      // Everything below is a bare key. Without this, Cmd+F would also toggle
+      // fullscreen on the way past, and Cmd+B would drop a bookmark.
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+
       switch (e.key) {
         case 'ArrowRight':
         case ' ':
@@ -187,7 +226,8 @@ export function ReaderPage() {
           void toggleFullscreen()
           break
         case 'Escape':
-          if (tool !== null) setTool(null)
+          if (searchOpen) closeSearch()
+          else if (tool !== null) setTool(null)
           else if (inkOpen) setInkOpen(false)
           else if (settingsOpen) setSettingsOpen(false)
           else if (document.fullscreenElement) void document.exitFullscreen()
@@ -197,7 +237,7 @@ export function ReaderPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [bookId, page, settingsOpen, inkOpen, tool, settings.readingDirection, navigate, requestTurn, toggleFullscreen])
+  }, [bookId, page, settingsOpen, inkOpen, tool, searchOpen, closeSearch, settings.readingDirection, navigate, requestTurn, toggleFullscreen])
 
   if (error) {
     return (
@@ -253,6 +293,13 @@ export function ReaderPage() {
             </span>
 
             <IconButton
+              label="Search in this book"
+              onClick={() => setSearchOpen((open) => !open)}
+              className={searchOpen ? 'text-[var(--accent)]' : undefined}
+            >
+              <Search size={17} strokeWidth={1.7} />
+            </IconButton>
+            <IconButton
               label={isBookmarked ? 'Remove bookmark' : 'Bookmark this page'}
               onClick={() => bookId && void bookmarksRepo.toggle(bookId, page)}
               className={isBookmarked ? 'text-[var(--accent)]' : undefined}
@@ -288,6 +335,7 @@ export function ReaderPage() {
         // an in-flow block would otherwise paint underneath it.
         className="relative z-10 grid flex-1 place-items-center overflow-hidden px-4 pb-20 pt-16 md:px-8 md:pb-16 md:pt-14"
       >
+        <SearchHitsContext.Provider value={searchHits}>
         <div ref={bookRef}>
           {doc && geometry && ready ? (
             <BookSpread
@@ -311,7 +359,10 @@ export function ReaderPage() {
             <OpeningBook />
           )}
         </div>
+        </SearchHitsContext.Provider>
       </div>
+
+      {searchOpen && <SearchPanel search={search} onJump={jumpToHit} onClose={closeSearch} />}
 
       {/* Bottom controls */}
       <AnimatePresence>

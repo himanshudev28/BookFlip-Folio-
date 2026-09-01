@@ -27,5 +27,9 @@
 
     "types": ["vite/client", "vite-plugin-pwa/client"]
   },
-  "include": ["src"]
+  "include": ["src"],
+  // Tests run under node, not in the browser. Kept out of the app project so
+  // node's globals never become reachable from browser code by accident; they
+  // are typechecked by tsconfig.test.json instead.
+  "exclude": ["src/**/*.test.ts"]
 }
