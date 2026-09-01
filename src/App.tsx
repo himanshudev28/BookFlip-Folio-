@@ -5,6 +5,7 @@ import { LibraryPage } from '@/pages/Library'
 import { HighlightsPage } from '@/pages/Highlights'
 import { BookmarksPage } from '@/pages/Bookmarks'
 import { DiscoverPage } from '@/pages/Discover'
+import { JournalPage } from '@/pages/Journal'
 import { SettingsPage } from '@/pages/Settings'
 import { PwaBanners } from '@/components/ui/PwaBanners'
 import { useSettings } from '@/hooks/useSettings'
@@ -50,6 +51,7 @@ export default function App() {
       <Route path="/discover" element={<DiscoverPage />} />
       <Route path="/highlights" element={<HighlightsPage />} />
       <Route path="/bookmarks" element={<BookmarksPage />} />
+      <Route path="/journal" element={<JournalPage />} />
       <Route path="/settings" element={<SettingsPage />} />
       {/* Dev-only: exercises the PDF engine directly. Tree-shaken from prod. */}
       {import.meta.env.DEV && (

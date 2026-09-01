@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Annotation, Book, Bookmark, Highlight, Settings, StoredAsset } from '@/types'
+import type { Annotation, Book, Bookmark, Highlight, ReadingDay, Settings, StoredAsset } from '@/types'
 
 /**
  * Folio's local database.
@@ -24,6 +24,7 @@ export class FolioDB extends Dexie {
   settings!: EntityTable<Settings, 'id'>
   annotations!: EntityTable<Annotation, 'id'>
   assets!: EntityTable<StoredAsset, 'id'>
+  readingDays!: EntityTable<ReadingDay, 'id'>
 
   constructor() {
     super('folio')
@@ -45,6 +46,12 @@ export class FolioDB extends Dexie {
     // indexed, for the same reason `fileBlob` on a book is not.
     this.version(3).stores({
       assets: 'id, createdAt',
+    })
+
+    // v4 — the reading journal. Indexed on `date` so a month can be read
+    // without scanning a lifetime, and on `[bookId+date]` for one book's run.
+    this.version(4).stores({
+      readingDays: 'id, bookId, date, [bookId+date]',
     })
   }
 }

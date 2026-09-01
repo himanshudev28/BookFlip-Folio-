@@ -101,18 +101,31 @@ export const booksRepo = {
    * Removes the book and everything attached to it, in one transaction, so a
    * failure can never leave orphaned highlights pointing at a missing book.
    */
+  /**
+   * Removing a book removes everything that belonged to it.
+   *
+   * Every table keyed by `bookId` has to be listed here, and each new one is a
+   * chance to forget: annotations were added in v2 and never cleaned up, so
+   * deleting a book left its ink behind forever — invisible, unreachable, and
+   * still occupying the reader's storage quota.
+   */
   async remove(id: BookId): Promise<void> {
-    await db.transaction('rw', db.books, db.highlights, db.bookmarks, async () => {
+    await db.transaction('rw', db.books, db.highlights, db.bookmarks, db.annotations, db.readingDays, async () => {
       await db.highlights.where('bookId').equals(id).delete()
       await db.bookmarks.where('bookId').equals(id).delete()
+      await db.annotations.where('bookId').equals(id).delete()
+      await db.readingDays.where('bookId').equals(id).delete()
       await db.books.delete(id)
     })
   },
 
+  /** Same completeness requirement as `remove`, for the whole library. */
   async clearAll(): Promise<void> {
-    await db.transaction('rw', db.books, db.highlights, db.bookmarks, async () => {
+    await db.transaction('rw', db.books, db.highlights, db.bookmarks, db.annotations, db.readingDays, async () => {
       await db.highlights.clear()
       await db.bookmarks.clear()
+      await db.annotations.clear()
+      await db.readingDays.clear()
       await db.books.clear()
     })
   },

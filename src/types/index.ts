@@ -104,6 +104,30 @@ export interface Annotation {
 }
 
 /**
+ * One day's reading of one book.
+ *
+ * Aggregated per book per day rather than stored as raw sessions. A session log
+ * grows without limit for a lifetime of reading and answers no question the
+ * journal actually asks — every figure on that page is a sum over days. This
+ * is at most one row per book per day, and it is already the shape the answers
+ * come in.
+ *
+ * `date` is the reader's own local day as `YYYY-MM-DD`, not a UTC instant: a
+ * journal that moved someone's late-night reading to tomorrow because they are
+ * east of Greenwich would be wrong about the one thing it exists to record.
+ */
+export interface ReadingDay {
+  /** `${bookId}:${date}` — one row per book per day, so recording is a put. */
+  id: string
+  bookId: string
+  date: string
+  /** Seconds actually spent reading. Idle time is not counted; see useReadingClock. */
+  seconds: number
+  /** Times the reader moved to a different page. */
+  pagesTurned: number
+}
+
+/**
  * A binary the reader supplied that is not a book — at present only their own
  * backdrop image. Keyed by a well-known id rather than a generated one, so
  * replacing an asset is a `put`, not a lookup-then-delete.

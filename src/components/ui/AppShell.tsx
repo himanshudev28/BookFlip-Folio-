@@ -1,6 +1,6 @@
 import { NavLink, useLocation } from 'react-router-dom'
 import { motion } from 'motion/react'
-import { Bookmark, Compass, Highlighter, Library, Settings as SettingsIcon } from 'lucide-react'
+import { Bookmark, Compass, Highlighter, Library, NotebookPen, Settings as SettingsIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Wordmark } from './Wordmark'
 import { cn } from '@/lib/cn'
@@ -10,6 +10,10 @@ const PRIMARY = [
   { to: '/discover', label: 'Discover', icon: Compass },
   { to: '/highlights', label: 'Highlights', icon: Highlighter },
   { to: '/bookmarks', label: 'Bookmarks', icon: Bookmark },
+  // A destination like the three above it, not a setting: it is somewhere you
+  // go to read something, so it belongs in the primary nav rather than behind
+  // the gear.
+  { to: '/journal', label: 'Journal', icon: NotebookPen },
 ] as const
 
 /**

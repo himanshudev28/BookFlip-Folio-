@@ -24,6 +24,7 @@ import { ReaderBackdrop } from '@/components/reader/ReaderBackdrop'
 import { SearchPanel } from '@/components/reader/SearchPanel'
 import { SearchHitsContext, useBookSearch, useSearchHitsValue } from '@/hooks/useBookSearch'
 import { useBackdrop } from '@/hooks/useBackdrop'
+import { useReadingClock } from '@/hooks/useReadingClock'
 import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
@@ -106,6 +107,10 @@ export function ReaderPage() {
     setSearchOpen(false)
     search.clear()
   }, [search])
+
+  // Only once the book is actually open: the seconds spent waiting for a PDF
+  // to parse are not reading.
+  useReadingClock(bookId, page, ready)
 
   const bookmarks = useBookBookmarks(bookId)
   const isBookmarked = bookmarks?.some((b) => b.pageNumber === page) ?? false
