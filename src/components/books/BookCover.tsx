@@ -37,14 +37,17 @@ export const BookCover = memo(function BookCover({
   return (
     <div
       className={cn('relative aspect-[2/3] select-none', className)}
-      style={{ ['--thickness' as string]: `${thickness}px` }}
+      style={{ ['--thickness' as string]: `${thickness}%` }}
     >
       {/* Page block — the stack of leaves seen edge-on, behind the cover. */}
       {!flat && (
         <div
           aria-hidden
-          className="absolute inset-y-[1.5%] right-0 translate-x-[calc(var(--thickness)*0.58)] rounded-r-[1px]"
+          className="absolute inset-y-[1.5%] right-0 translate-x-[58%] rounded-r-[1px]"
           style={{
+            // A percentage of the cover's width, so a fat book stays fat at any
+            // card size. The translate is a percentage of the block's own
+            // width, which keeps the same fraction of it tucked under the board.
             width: 'var(--thickness)',
             background:
               'repeating-linear-gradient(to right, #e8ded0 0px, #e8ded0 1px, #cec2ad 1px, #cec2ad 2px)',

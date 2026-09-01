@@ -37,14 +37,24 @@ export function clothFor(seed: string): Cloth {
 }
 
 /**
- * Page count → visible thickness of the page block, in pixels.
+ * Page count → thickness of the page block, as a percentage of cover width.
  *
- * Logarithmic, because the difference between 20 and 200 pages should read
- * clearly while 800 and 1000 need not. Clamped so nothing looks like a pamphlet
- * or a doorstop.
+ * A percentage rather than pixels, because the same book appears on a 120px
+ * card on a phone and a 210px one on a desktop shelf; a fixed 14px block is a
+ * doorstop on the first and a pamphlet on the second. Proportional, it is the
+ * same book in both.
+ *
+ * Still logarithmic — the step from 40 pages to 400 should read at a glance
+ * while 800 to 1000 need not — but stretched across a range wide enough to
+ * actually see. The previous curve put almost every real book between 10 and
+ * 14 pixels, which is a distinction only a ruler could make.
+ *
+ * Roughly: 30 pages ≈ 2%, 150 ≈ 5%, 400 ≈ 7%, 900+ ≈ 9.5%.
  */
 export function spineThickness(pageCount: number): number {
-  if (pageCount <= 0) return 5
-  const t = Math.log10(Math.max(pageCount, 10)) * 6.5 - 3
-  return Math.round(Math.min(16, Math.max(4, t)))
+  if (pageCount <= 0) return 1.8
+  // 20 pages to ~1600 mapped onto 0–1; beyond that a book is simply "thick".
+  const t = (Math.log10(Math.max(pageCount, 12)) - 1.3) / 1.9
+  const percent = 1.4 + Math.min(1, Math.max(0, t)) * 8.4
+  return Math.round(percent * 10) / 10
 }

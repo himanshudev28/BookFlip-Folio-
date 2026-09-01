@@ -348,6 +348,7 @@ export function ReaderPage() {
               flipStyle={settings.flipStyle}
               reducedMotion={reduced}
               soundVolume={settings.soundVolume}
+              bookmarked={isBookmarked}
               bookId={bookId}
               tool={tool}
               inkColor={inkColor}

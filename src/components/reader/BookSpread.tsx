@@ -3,6 +3,7 @@ import { animate, useMotionValue } from 'motion/react'
 import { PageSurface } from './PageSurface'
 import { Leaf } from './Leaf'
 import { GlLeaf } from './GlLeaf'
+import { BookmarkRibbon } from './BookmarkRibbon'
 import { spreadPages } from '@/hooks/useReader'
 import type { PdfDocument } from '@/lib/pdf/PdfDocument'
 import type { ReaderGeometry } from '@/hooks/useReader'
@@ -23,6 +24,8 @@ interface BookSpreadProps {
   reducedMotion: boolean
   /** 0 silences the page-turn sound. */
   soundVolume: number
+  /** Hangs the ribbon out of the book. */
+  bookmarked?: boolean
   onTurn: (direction: 1 | -1) => void
   onEdgeTap?: (direction: 1 | -1) => void
   /** Lets each page draw its own saved highlights. */
@@ -70,6 +73,7 @@ export function BookSpread({
   flipStyle,
   reducedMotion,
   soundVolume,
+  bookmarked = false,
   onTurn,
   onEdgeTap,
   bookId,
@@ -377,6 +381,13 @@ export function BookSpread({
           {rightPage !== null && <PageSurface {...surfaceProps} pageNumber={rightPage} priority={10} />}
         </PageLeaf>
       </div>
+
+      {/* The ribbon lives inside the book, not over it. `perspective` on the
+          container above makes this a stacking context, so a ribbon rendered
+          outside it would paint in front of a turning sheet — a page would pass
+          behind the ribbon marking it, which is backwards. In here it sits
+          above the static pages and below the sheet, where it belongs. */}
+      <BookmarkRibbon show={bookmarked} pageWidth={pageWidth} pageHeight={pageHeight} />
 
       {/* Gutter: the shadow paper falls into where it meets the binding. */}
       {isDouble && (

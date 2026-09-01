@@ -6,6 +6,7 @@ import { ShelfLedge } from './ShelfLedge'
 import { ProgressRule } from './ProgressRule'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { lift, maybe, parallax } from '@/lib/motion'
+import { spineThickness } from '@/lib/covers'
 import type { BookSummary } from '@/types'
 
 interface BookCardProps {
@@ -47,6 +48,11 @@ export const BookCard = memo(function BookCard({ book, onOpen, onMenu }: BookCar
     py.set(0)
   }
 
+  // A thick book sits on a wider footprint than a thin one, so its shadow
+  // reaches further. Small, but it is what stops every book on the shelf from
+  // reading as the same object with a different picture on it.
+  const thickness = spineThickness(book.pageCount)
+
   const started = book.progress > 0
   const pct = Math.round(book.progress * 100)
 
@@ -84,8 +90,12 @@ export const BookCard = memo(function BookCard({ book, onOpen, onMenu }: BookCar
             book lifts, which is what makes the lift legible. */}
         <motion.div
           aria-hidden
-          className="pointer-events-none absolute inset-x-[4%] -bottom-[3px] h-2.5 rounded-[50%]"
-          style={{ background: 'rgb(var(--shadow-color) / 0.34)' }}
+          className="pointer-events-none absolute -bottom-[3px] h-2.5 rounded-[50%]"
+          style={{
+            background: 'rgb(var(--shadow-color) / 0.34)',
+            left: '4%',
+            right: `calc(4% - ${(thickness * 0.55).toFixed(2)}%)`,
+          }}
           animate={{
             filter: hovered && !reduced ? 'blur(9px)' : 'blur(4px)',
             opacity: hovered && !reduced ? 0.6 : 0.9,
