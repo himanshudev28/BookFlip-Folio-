@@ -117,7 +117,10 @@ export function ReaderPage() {
 
   const chrome = useAutoHideChrome(
     settings.chromeMode === 'auto-hide',
-    settingsOpen || resumeAt !== null || noteOpen || inkOpen,
+    // The search panel is anchored under the top bar. Letting the bar retire
+    // from under it leaves the panel floating over the page attached to
+    // nothing — so it counts as chrome held open, like the settings sheet.
+    settingsOpen || resumeAt !== null || noteOpen || inkOpen || searchOpen,
   )
 
   const { selection, clear: clearSelection } = useTextSelection(ready && !noteOpen && tool === null)
@@ -316,7 +319,10 @@ export function ReaderPage() {
 
             <IconButton
               label="Search in this book"
-              onClick={() => setSearchOpen((open) => !open)}
+              // Closing from here clears the query too, so the button and the
+              // panel's own X do the same thing rather than leaving a stale
+              // search to reappear on the next open.
+              onClick={() => (searchOpen ? closeSearch() : setSearchOpen(true))}
               className={searchOpen ? 'text-[var(--accent)]' : undefined}
             >
               <Search size={17} strokeWidth={1.7} />
@@ -362,50 +368,50 @@ export function ReaderPage() {
         )}
       >
         <SearchHitsContext.Provider value={searchHits}>
-        {isScroll ? (
-          doc && geometry && ready ? (
-            <ScrollReader
-              doc={doc}
-              geometry={geometry}
-              page={page}
-              pageCount={pageCount}
-              onPageChange={goToPage}
-              bookId={bookId}
-              tool={tool}
-              inkColor={inkColor}
-              inkWidth={inkWidth}
-            />
+          {isScroll ? (
+            doc && geometry && ready ? (
+              <ScrollReader
+                doc={doc}
+                geometry={geometry}
+                page={page}
+                pageCount={pageCount}
+                onPageChange={goToPage}
+                bookId={bookId}
+                tool={tool}
+                inkColor={inkColor}
+                inkWidth={inkWidth}
+              />
+            ) : (
+              <div className="grid flex-1 place-items-center">
+                <OpeningBook />
+              </div>
+            )
           ) : (
-            <div className="grid flex-1 place-items-center">
-              <OpeningBook />
+            <div ref={bookRef}>
+              {doc && geometry && ready ? (
+                <BookSpread
+                  doc={doc}
+                  geometry={geometry}
+                  page={page}
+                  pageCount={pageCount}
+                  isDouble={pageMode === 'double'}
+                  animationMode={settings.animationMode}
+                  flipStyle={settings.flipStyle}
+                  reducedMotion={reduced}
+                  soundVolume={settings.soundVolume}
+                  bookmarked={isBookmarked}
+                  bookId={bookId}
+                  tool={tool}
+                  inkColor={inkColor}
+                  inkWidth={inkWidth}
+                  onTurn={(d) => step(d)}
+                  onEdgeTap={(d) => step(d)}
+                />
+              ) : (
+                <OpeningBook />
+              )}
             </div>
-          )
-        ) : (
-        <div ref={bookRef}>
-          {doc && geometry && ready ? (
-            <BookSpread
-              doc={doc}
-              geometry={geometry}
-              page={page}
-              pageCount={pageCount}
-              isDouble={pageMode === 'double'}
-              animationMode={settings.animationMode}
-              flipStyle={settings.flipStyle}
-              reducedMotion={reduced}
-              soundVolume={settings.soundVolume}
-              bookmarked={isBookmarked}
-              bookId={bookId}
-              tool={tool}
-              inkColor={inkColor}
-              inkWidth={inkWidth}
-              onTurn={(d) => step(d)}
-              onEdgeTap={(d) => step(d)}
-            />
-          ) : (
-            <OpeningBook />
           )}
-        </div>
-        )}
         </SearchHitsContext.Provider>
       </div>
 

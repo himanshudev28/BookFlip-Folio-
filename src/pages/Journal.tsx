@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, NotebookPen } from 'lucide-react'
 import { AppShell } from '@/components/ui/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
-import { db, readingRepo } from '@/lib/db'
+import { booksRepo, readingRepo } from '@/lib/db'
 import {
   byBook,
   formatDay,
@@ -28,7 +28,11 @@ import { cn } from '@/lib/cn'
  */
 export function JournalPage() {
   const days = useLiveQuery(() => readingRepo.all(), [], [])
-  const books = useLiveQuery(() => db.books.toArray(), [], [])
+  // Summaries, never whole records: a Book carries its PDF bytes, and this page
+  // reads a title and a page count off every book in the library. Loading the
+  // full records would pin the entire library in memory to render a list of
+  // names (see booksRepo.toSummary).
+  const books = useLiveQuery(() => booksRepo.listSummaries(), [], [])
   const [month, setMonth] = useState(() => localMonth())
 
   const titles = useMemo(() => new Map(books.map((b) => [b.id, b])), [books])

@@ -78,7 +78,10 @@ export function ReaderSettings({ settings, canDouble }: { settings: Settings; ca
           and a phone is where a continuous column is most often wanted. */}
       <Choice<PageMode>
         label="Page layout"
-        value={settings.pageMode}
+        // What the reader is *actually* showing. A stored 'double' on a narrow
+        // window is rendered as single, and a picker that offered neither would
+        // sit with nothing selected while claiming to describe the view.
+        value={canDouble || settings.pageMode !== 'double' ? settings.pageMode : 'single'}
         onChange={(pageMode) => set({ pageMode })}
         options={
           canDouble
