@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PageSurface } from './PageSurface'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
-import { columnHeight, pageAtCentre, pageOffset, visibleRange } from '@/lib/scrollLayout'
+import {
+  columnHeight,
+  offsetWithinPage,
+  pageAtCentre,
+  pageOffset,
+  scrollTopFor,
+  visibleRange,
+} from '@/lib/scrollLayout'
 import type { PdfDocument } from '@/lib/pdf/PdfDocument'
 import type { ReaderGeometry } from '@/hooks/useReader'
 import type { ActiveTool } from './AnnotationLayer'
@@ -13,6 +20,13 @@ interface ScrollReaderProps {
   page: number
   pageCount: number
   onPageChange: (page: number) => void
+  /**
+   * Where on `page` the book was left, as a fraction of one page's pitch.
+   * Applied once, when the column first has a geometry to apply it to.
+   */
+  resumeOffset?: number
+  /** Reports the live position within the page, for the next resume. */
+  onOffsetChange?: (offset: number) => void
   bookId?: string
   tool?: ActiveTool
   inkColor?: InkColor
@@ -66,6 +80,8 @@ export function ScrollReader({
   page,
   pageCount,
   onPageChange,
+  resumeOffset = 0,
+  onOffsetChange,
   bookId,
   tool = null,
   inkColor = 'ink',
@@ -81,6 +97,10 @@ export function ScrollReader({
 
   /** The last page this view told the outside about, and the last it was told. */
   const echo = useRef(page)
+  /** The live position within `echo`, so a resize can restore it exactly. */
+  const offset = useRef(resumeOffset)
+  /** Resuming is a one-off; after it, the column belongs to the reader. */
+  const resumed = useRef(false)
 
   const offsetOf = useCallback((n: number) => pageOffset(n, step), [step])
 
@@ -100,7 +120,11 @@ export function ScrollReader({
       echo.current = current
       onPageChange(current)
     }
-  }, [step, pageCount, onPageChange])
+    // Measured against the page just reported, so the pair is always
+    // self-consistent — see `offsetWithinPage`.
+    offset.current = offsetWithinPage(scrollTop, current, step)
+    onOffsetChange?.(offset.current)
+  }, [step, pageCount, onPageChange, onOffsetChange])
 
   // Scroll events land far more often than frames do; measuring on each one is
   // work thrown away before it can be painted.
@@ -129,13 +153,37 @@ export function ScrollReader({
     }
   }, [measure])
 
-  // A page arriving from outside: a search result, the page field, or resuming
-  // where the book was left. Animated rather than jumped, because here the
+  /**
+   * Landing back where the book was left.
+   *
+   * Jumped, not animated, and done in layout: this is not travel the reader
+   * asked for, it is the view being correct on arrival. Smooth-scrolling a
+   * nine-hundred-page column from the top would take several seconds of
+   * blurred pages to say nothing.
+   *
+   * Runs once, and only once there is a real page height to measure against —
+   * before that every offset in the column is wrong, and restoring against it
+   * would land hundreds of pages away.
+   */
+  useLayoutEffect(() => {
+    if (resumed.current || step <= 0 || !scrollRef.current) return
+    resumed.current = true
+    offset.current = resumeOffset
+    scrollRef.current.scrollTo({ top: scrollTopFor(page, resumeOffset, step), behavior: 'auto' })
+    measure()
+    // `page` and `resumeOffset` are read once, at the moment the column becomes
+    // measurable; re-running on either would fight the reader's own scrolling.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, measure])
+
+  // A page arriving from outside: a search result, the page field, or the
+  // reader typing a number. Animated rather than jumped, because here the
   // reader can see where they were and a smooth travel keeps that context —
   // the one exception being reduce-motion, where it is a jump.
   useEffect(() => {
     if (page === echo.current) return
     echo.current = page
+    offset.current = 0
     scrollRef.current?.scrollTo({ top: offsetOf(page), behavior: reduced ? 'auto' : 'smooth' })
   }, [page, offsetOf, reduced])
 
@@ -143,9 +191,13 @@ export function ScrollReader({
   // is left wherever that page's old offset happens to land now, which on a
   // long book is hundreds of pages away.
   useLayoutEffect(() => {
-    scrollRef.current?.scrollTo({ top: offsetOf(echo.current), behavior: 'auto' })
+    if (!resumed.current) return
+    // The offset is a fraction of the pitch rather than a pixel count, so it
+    // survives the change of scale that triggered this and puts the reader back
+    // on the same line rather than at the top of the page they were reading.
+    scrollRef.current?.scrollTo({ top: scrollTopFor(echo.current, offset.current, step), behavior: 'auto' })
     measure()
-  }, [pageHeight, offsetOf, measure])
+  }, [pageHeight, step, measure])
 
   const surfaceProps = { doc, scale, cssWidth: pageWidth, cssHeight: pageHeight, bookId, tool, inkColor, inkWidth }
 

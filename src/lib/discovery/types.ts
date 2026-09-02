@@ -1,7 +1,16 @@
+import type { SourceId } from './source'
+
 /** A book as Discover understands it, independent of which source produced it. */
 export interface DiscoveredBook {
   /** Stable source-scoped key, e.g. "/works/OL45804W". */
   id: string
+  /**
+   * Which catalogue produced this record.
+   *
+   * Shown on the result, because the same search now returns rows from several
+   * places and "where did this come from" decides whether it can be imported.
+   */
+  source: SourceId
   title: string
   authors: string[]
   firstPublishYear: number | null

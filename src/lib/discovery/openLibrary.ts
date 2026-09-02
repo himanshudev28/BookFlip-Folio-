@@ -71,6 +71,7 @@ function toBook(doc: RawDoc): DiscoveredBook | null {
 
   return {
     id: doc.key,
+    source: 'openlibrary',
     title: doc.title,
     authors: doc.author_name ?? [],
     firstPublishYear: doc.first_publish_year ?? null,
@@ -140,6 +141,7 @@ export async function browseSubject(
       const access = w.public_scan ? 'public' : w.lending_edition ? 'borrowable' : 'none'
       return {
         id: w.key,
+        source: 'openlibrary',
         title: w.title,
         authors: (w.authors ?? []).map((a) => a.name ?? '').filter(Boolean),
         firstPublishYear: w.first_publish_year ?? null,

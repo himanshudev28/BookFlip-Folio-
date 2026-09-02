@@ -1,6 +1,7 @@
 import { db } from './schema'
 import type { Settings } from '@/types'
 import { DEFAULT_BACKDROP } from '@/lib/backdrops'
+import { DEFAULT_SOURCES } from '@/lib/discovery/sources'
 
 /**
  * Bumped whenever a shipped default changes in a way existing readers should
@@ -26,6 +27,12 @@ export const DEFAULT_SETTINGS: Settings = {
   chromeMode: 'auto-hide',
   // Off by default: a reading app that makes noise unasked is an intrusion.
   soundVolume: 0,
+  // Covers first. The shelf view is the more beautiful of the two and the one
+  // worth showing a new reader, but it is spines — and a shelf of spines is
+  // unreadable until the titles are ones you already know.
+  shelfView: 'grid',
+  librarySort: 'added',
+  discoverySources: [...DEFAULT_SOURCES],
   backdrop: DEFAULT_BACKDROP,
   backdropDim: 0.15,
   installPromptDismissedAt: null,

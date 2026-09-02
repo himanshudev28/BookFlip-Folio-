@@ -1,12 +1,13 @@
 import { memo, useRef, useState } from 'react'
 import { motion, useMotionValue, useSpring, useTransform } from 'motion/react'
-import { MoreHorizontal } from 'lucide-react'
+import { Check, MoreHorizontal } from 'lucide-react'
 import { BookCover } from './BookCover'
 import { ShelfLedge } from './ShelfLedge'
 import { ProgressRule } from './ProgressRule'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { lift, maybe, parallax } from '@/lib/motion'
 import { spineThickness } from '@/lib/covers'
+import { startBookDrag } from '@/lib/dnd'
 import type { BookSummary } from '@/types'
 
 interface BookCardProps {
@@ -57,7 +58,15 @@ export const BookCard = memo(function BookCard({ book, onOpen, onMenu }: BookCar
   const pct = Math.round(book.progress * 100)
 
   return (
-    <div className="group/book" style={{ perspective: 1200 }}>
+    // The drag source is this wrapper rather than the card inside it: `motion`
+    // claims `onDragStart` for its own pointer gesture, and a book needs the
+    // browser's native drag to be dropped onto a shelf in the rail.
+    <div
+      className="group/book"
+      style={{ perspective: 1200 }}
+      draggable
+      onDragStart={(e) => startBookDrag(e, book.id)}
+    >
       <motion.div
         ref={ref}
         role="button"
@@ -104,6 +113,18 @@ export const BookCard = memo(function BookCard({ book, onOpen, onMenu }: BookCar
           }}
           transition={maybe(lift, reduced)}
         />
+
+        {/* Finished, said with a mark on the cover rather than a badge over it.
+            Small enough to ignore, present enough to scan a shelf for. */}
+        {book.finishedAt !== null && (
+          <span
+            aria-label="Finished"
+            title="Finished"
+            className="absolute left-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-[rgb(var(--shadow-color)/0.42)] text-white/90 backdrop-blur-sm"
+          >
+            <Check size={13} strokeWidth={2.4} />
+          </span>
+        )}
 
         <button
           ref={menuRef}

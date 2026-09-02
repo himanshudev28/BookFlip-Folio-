@@ -1,5 +1,14 @@
 import Dexie, { type EntityTable } from 'dexie'
-import type { Annotation, Book, Bookmark, Highlight, ReadingDay, Settings, StoredAsset } from '@/types'
+import type {
+  Annotation,
+  Book,
+  Bookmark,
+  Collection,
+  Highlight,
+  ReadingDay,
+  Settings,
+  StoredAsset,
+} from '@/types'
 
 /**
  * Folio's local database.
@@ -25,6 +34,7 @@ export class FolioDB extends Dexie {
   annotations!: EntityTable<Annotation, 'id'>
   assets!: EntityTable<StoredAsset, 'id'>
   readingDays!: EntityTable<ReadingDay, 'id'>
+  collections!: EntityTable<Collection, 'id'>
 
   constructor() {
     super('folio')
@@ -53,6 +63,36 @@ export class FolioDB extends Dexie {
     this.version(4).stores({
       readingDays: 'id, bookId, date, [bookId+date]',
     })
+
+    // v5 — collections, plus the three fields the shelf now sorts and filters
+    // on. `books` has to be restated in full: a store's index list is declared,
+    // not patched, so omitting the v1 indexes here would drop them.
+    //
+    // `*collectionIds` is the multi-entry index that makes "the books in this
+    // collection" a key range rather than a scan of the whole library.
+    this.version(5)
+      .stores({
+        books:
+          'id, title, author, category, createdAt, updatedAt, lastOpenedAt, progress, finishedAt, shelfOrder, *tags, *collectionIds',
+        collections: 'id, name, order, createdAt',
+      })
+      .upgrade((tx) =>
+        // Backfilled rather than left undefined. An IndexedDB index simply does
+        // not list a record whose key path is missing, so a book upgraded from
+        // v4 without `shelfOrder` would be invisible to every ordered query
+        // over it — present in the database and absent from the shelf.
+        tx
+          .table<Book>('books')
+          .toCollection()
+          .modify((book) => {
+            book.collectionIds ??= []
+            book.readingOffset ??= 0
+            book.shelfOrder ??= book.createdAt
+            // Someone who already read a book to the last page has finished it,
+            // whatever day that was; `updatedAt` is the closest date on record.
+            book.finishedAt ??= book.progress >= 0.999 ? book.updatedAt : null
+          }),
+      )
   }
 }
 

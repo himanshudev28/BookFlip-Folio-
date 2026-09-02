@@ -1,3 +1,4 @@
+import type { SourceId } from '@/lib/discovery/source'
 /**
  * Folio domain types.
  *
@@ -21,15 +22,81 @@ export interface Book {
   fileBlob: Blob
   fileName: string
   fileSize: number
+  /**
+   * Content fingerprint, used to notice the same PDF being added twice.
+   *
+   * Optional because books imported before duplicate detection existed do not
+   * have one, and rehashing an entire library on startup to give them one would
+   * be a great deal of work for a convenience. They are filled in lazily
+   * instead, when a new import is the same size as one of them and it becomes
+   * worth asking. See `lib/pdf/fingerprint.ts`.
+   */
+  contentHash?: string
   pageCount: number
   category: string
   tags: string[]
+  /**
+   * Collections this book has been filed into, by id.
+   *
+   * A list on the book rather than a join table: one book belongs to many
+   * collections, and both questions the shelf actually asks — "what is in this
+   * collection" and "what is this book filed under" — are answered from here,
+   * the first by a multi-entry index and the second for free. A join table
+   * would answer the first no faster and turn the second into a query.
+   */
+  collectionIds: string[]
   createdAt: ISODate
   updatedAt: ISODate
   lastOpenedAt: ISODate | null
   currentPage: number
   /** 0–1. Derived from currentPage/pageCount but stored so sorting is cheap. */
   progress: number
+  /**
+   * Where on `currentPage` the reader actually was, as a fraction of one
+   * page's pitch, signed and roughly within ±1.
+   *
+   * A page number alone is not the place someone stopped reading: in the
+   * scrolling view a page is several screens tall, and returning to its top
+   * throws away everything they had already read of it. Zero in the paged
+   * views, where the page *is* the position.
+   */
+  readingOffset: number
+  /**
+   * When the reader finished it, or null.
+   *
+   * Stored rather than derived from `progress`, because reaching the last page
+   * and being done with a book are different events: reference books are
+   * finished without their index, and a book can be set aside for good at 60%.
+   * Reaching the end sets this on its own; the shelf menu can set or clear it.
+   */
+  finishedAt: ISODate | null
+  /**
+   * The reader's own arrangement of the shelf.
+   *
+   * A float, not an index, so dropping a book between two others is one write
+   * to one row instead of renumbering everything after it. Seeded from
+   * `createdAt`, so an untouched shelf is in the order books arrived.
+   */
+  shelfOrder: number
+}
+
+/**
+ * A shelf the reader made.
+ *
+ * Only their own collections live here. "Currently reading", "Finished" and
+ * "Want to read" are not rows — they are questions about the books, answered in
+ * `src/lib/collections.ts`, and storing them would mean asking someone to file
+ * a book they had just finished reading.
+ */
+export interface Collection {
+  id: string
+  name: string
+  /** Index into the binding-cloth palette; gives the shelf a spine colour. */
+  hue: number
+  /** Fractional sort key, for the same reason as `Book.shelfOrder`. */
+  order: number
+  createdAt: ISODate
+  updatedAt: ISODate
 }
 
 /** The shelf never needs the PDF bytes; this is what list views select. */
@@ -167,6 +234,24 @@ export type ChromeMode = 'always' | 'auto-hide'
  */
 export type BackdropId = 'none' | 'walnut' | 'linen' | 'slate' | 'dusk' | 'custom'
 
+/**
+ * How the library is drawn.
+ *
+ * Three genuinely different readings of the same shelf, not three densities of
+ * one: `shelf` is the books stood up spine-out as they would be in a room,
+ * `grid` is their covers, and `list` is the one that stays usable at four
+ * hundred books, where covers have stopped being how you find anything.
+ */
+export type ShelfView = 'shelf' | 'grid' | 'list'
+
+/**
+ * `manual` is the reader's own arrangement — see `Book.shelfOrder`. It is the
+ * only order a drag can rearrange, and dragging a book into place switches to
+ * it, because rearranging a list sorted by title is a request the shelf cannot
+ * honour and should not pretend to.
+ */
+export type LibrarySort = 'added' | 'recent' | 'title' | 'author' | 'progress' | 'manual'
+
 export interface Settings {
   /** Singleton row. */
   id: 'settings'
@@ -181,6 +266,16 @@ export interface Settings {
   chromeMode: ChromeMode
   /** Page-turn sound, 0 = silent. */
   soundVolume: number
+  shelfView: ShelfView
+  librarySort: LibrarySort
+  /**
+   * Which catalogues Discover searches.
+   *
+   * A list rather than a single choice: searching several at once is the point
+   * of the abstraction, and the reader turning one off is usually turning off a
+   * source of noise rather than choosing a favourite.
+   */
+  discoverySources: SourceId[]
   backdrop: BackdropId
   /**
    * How far the backdrop is veiled toward the ground colour, 0–1. The book is

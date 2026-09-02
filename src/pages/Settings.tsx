@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Download, HardDrive, Lock, Monitor, Moon, Sun, Trash2 } from 'lucide-react'
 import { AppShell } from '@/components/ui/AppShell'
+import { BackupPanel } from '@/components/settings/BackupPanel'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ReaderSettings } from '@/components/reader/ReaderSettings'
@@ -199,6 +200,10 @@ export function SettingsPage() {
         )}
 
         {/* ---- Privacy (spec §36) ---- */}
+        <Panel title="Backup" description="The only copy that survives a cleared browser.">
+          <BackupPanel />
+        </Panel>
+
         <Panel title="Privacy">
           <div className="flex items-start gap-3">
             <Lock size={16} strokeWidth={1.6} className="mt-0.5 shrink-0 text-ink-muted" />

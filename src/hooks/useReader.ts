@@ -54,6 +54,15 @@ export function useReader({ bookId, pageMode, zoomMode, customZoom, viewport }: 
   const [error, setError] = useState<string | null>(null)
   const [page, setPage] = useState(1)
   const [ready, setReady] = useState(false)
+  /**
+   * The place on the page the book was left at, read once when it opens.
+   *
+   * Held separately from the live offset because it is a different thing: this
+   * is what the view should be *restored* to, and it must not change under the
+   * view every time the reader scrolls, or the scrolling reader would chase its
+   * own tail. See `Book.readingOffset`.
+   */
+  const [resumeOffset, setResumeOffset] = useState(0)
 
   // Open the document. Everything here is torn down on unmount — an abandoned
   // PDFDocumentProxy keeps the whole parsed file alive in the worker.
@@ -85,6 +94,7 @@ export function useReader({ bookId, pageMode, zoomMode, customZoom, viewport }: 
         setDoc(opened)
         setBaseSize(size)
         setPage(Math.min(Math.max(1, record.currentPage), opened.numPages))
+        setResumeOffset(record.readingOffset ?? 0)
         setReady(true)
       } catch (err) {
         if (!cancelled) setError(err instanceof Error ? err.message : 'This PDF could not be opened.')
@@ -161,30 +171,85 @@ export function useReader({ bookId, pageMode, zoomMode, customZoom, viewport }: 
     doc.prefetch(activeWindow, geometry.scale)
   }, [doc, geometry, activeWindow])
 
-  // Reading position is written on a trailing debounce. A fast flick through
-  // thirty pages should cost one write, not thirty.
-  const saveTimer = useRef<number | null>(null)
-  useEffect(() => {
-    if (!bookId || !ready || pageCount === 0) return
-    if (saveTimer.current) window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => {
-      void booksRepo.saveProgress(bookId, page, pageCount)
-    }, 700)
-    return () => {
-      if (saveTimer.current) window.clearTimeout(saveTimer.current)
-    }
-  }, [bookId, page, pageCount, ready])
+  /* --- remembering the place ------------------------------------------- */
 
-  // Flush on unmount so closing the book immediately still records the page.
-  useEffect(() => {
-    return () => {
-      if (bookId && pageCount > 0) void booksRepo.saveProgress(bookId, pageRef.current, pageCount)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookId, pageCount])
-
+  // Everything the save needs, read at the moment of writing rather than
+  // captured when a listener was attached. `pagehide` fires long after that,
+  // and a stale page number written at the end of a session is precisely the
+  // bug this whole section exists to prevent.
   const pageRef = useRef(page)
   pageRef.current = page
+  const offsetRef = useRef(0)
+  const stateRef = useRef({ bookId, pageCount, ready })
+  stateRef.current = { bookId, pageCount, ready }
+
+  const saveTimer = useRef<number | null>(null)
+
+  const flushProgress = useCallback(() => {
+    if (saveTimer.current) {
+      window.clearTimeout(saveTimer.current)
+      saveTimer.current = null
+    }
+    const { bookId: id, pageCount: count, ready: open } = stateRef.current
+    if (!id || !open || count === 0) return
+    void booksRepo.saveProgress(id, pageRef.current, count, offsetRef.current)
+  }, [])
+
+  // Reading position is written on a trailing debounce. A fast flick through
+  // thirty pages should cost one write, not thirty.
+  const scheduleSave = useCallback(() => {
+    const { bookId: id, pageCount: count, ready: open } = stateRef.current
+    if (!id || !open || count === 0) return
+    if (saveTimer.current) window.clearTimeout(saveTimer.current)
+    saveTimer.current = window.setTimeout(flushProgress, 700)
+  }, [flushProgress])
+
+  /**
+   * Reports how far down the current page the reader is. Scroll view only;
+   * a spread has no position within a page to lose.
+   */
+  const setOffset = useCallback(
+    (offset: number) => {
+      if (Math.abs(offset - offsetRef.current) < 0.005) return
+      offsetRef.current = offset
+      scheduleSave()
+    },
+    [scheduleSave],
+  )
+
+  useEffect(() => {
+    // A page change invalidates the offset that was measured against the old
+    // one. The scrolling view reports both together and will set it again on
+    // its next frame; the paged views have no offset at all.
+    if (!isScroll) offsetRef.current = 0
+    scheduleSave()
+  }, [page, isScroll, scheduleSave])
+
+  /**
+   * Flush when the app goes away.
+   *
+   * Installed as a PWA there is often no unmount and no unload: the reader
+   * swipes the app away, or the OS reclaims it while it is backgrounded, and
+   * the tab is simply gone. `pagehide` and the hidden `visibilitychange` are
+   * the last events that reliably fire — without them the debounce in flight
+   * is lost, and the book reopens up to a page behind where it was left, which
+   * is exactly the moment a reader stops trusting the app to hold their place.
+   */
+  useEffect(() => {
+    const onHide = () => flushProgress()
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushProgress()
+    }
+    window.addEventListener('pagehide', onHide)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('pagehide', onHide)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [flushProgress])
+
+  // And on unmount, so closing the book immediately still records the place.
+  useEffect(() => flushProgress, [flushProgress])
 
   const goToPage = useCallback(
     (n: number) => setPage(Math.min(Math.max(1, n), Math.max(1, pageCount))),
@@ -222,6 +287,8 @@ export function useReader({ bookId, pageMode, zoomMode, customZoom, viewport }: 
     step,
     canGoNext,
     canGoPrev,
+    resumeOffset,
+    setOffset,
     progress: pageCount > 0 ? page / pageCount : 0,
   }
 }

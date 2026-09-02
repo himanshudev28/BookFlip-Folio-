@@ -1,4 +1,5 @@
 import { db, newId } from './schema'
+import { orderBetween } from '@/lib/collections'
 import type { Book, BookId, BookSummary } from '@/types'
 
 /** Fields the upload pipeline supplies; everything else is derived here. */
@@ -12,6 +13,10 @@ export interface NewBookInput {
   description?: string
   category?: string
   tags?: string[]
+  /** Filed straight onto a shelf, when the import happened on one. */
+  collectionIds?: string[]
+  /** Content fingerprint, computed during import; see lib/pdf/fingerprint.ts. */
+  contentHash?: string
 }
 
 /**
@@ -37,14 +42,21 @@ export const booksRepo = {
       fileBlob: input.fileBlob,
       fileName: input.fileName,
       fileSize: input.fileBlob.size,
+      contentHash: input.contentHash,
       pageCount: input.pageCount,
       category: input.category ?? '',
       tags: input.tags ?? [],
+      collectionIds: input.collectionIds ?? [],
       createdAt: now,
       updatedAt: now,
       lastOpenedAt: null,
       currentPage: 1,
       progress: 0,
+      readingOffset: 0,
+      finishedAt: null,
+      // Seeded from the arrival time, so the reader's own order starts as the
+      // order the books came in rather than as an arbitrary shuffle.
+      shelfOrder: now,
     }
     await db.books.add(book)
     return book.id
@@ -65,12 +77,18 @@ export const booksRepo = {
     return book ? toSummary(book) : undefined
   },
 
-  /** Books with progress, most recently opened first (spec §5 Continue Reading). */
+  /**
+   * Books in progress, most recently opened first (spec §5 Continue Reading).
+   *
+   * Finished books drop off by their `finishedAt` mark rather than by
+   * `progress < 1`: a reference book closed on its last page is done, and the
+   * old test kept offering it back forever because 0.997 is not 1.
+   */
   async listContinueReading(limit = 8): Promise<BookSummary[]> {
     const books = await db.books
       .orderBy('lastOpenedAt')
       .reverse()
-      .filter((b) => b.lastOpenedAt !== null && b.progress > 0 && b.progress < 1)
+      .filter((b) => b.lastOpenedAt !== null && b.progress > 0 && b.finishedAt === null)
       .limit(limit)
       .toArray()
     return books.map(toSummary)
@@ -87,10 +105,66 @@ export const booksRepo = {
   /**
    * Records reading position. Called on every page turn, so it is a single
    * indexed update and nothing more — the reader throttles the calls.
+   *
+   * `offset` is where on that page the reader was, which is the difference
+   * between coming back to the page and coming back to the place. See
+   * `Book.readingOffset`.
+   *
+   * Reaching the last page marks the book finished, once. Marking it again on
+   * every subsequent write would keep resetting the date to "just now" for
+   * anyone who leaves a finished book open, and the Journal would show them
+   * finishing the same book every day.
    */
-  async saveProgress(id: BookId, currentPage: number, pageCount: number): Promise<void> {
+  async saveProgress(id: BookId, currentPage: number, pageCount: number, offset = 0): Promise<void> {
     const progress = pageCount > 0 ? Math.min(1, Math.max(0, currentPage / pageCount)) : 0
-    await db.books.update(id, { currentPage, progress, lastOpenedAt: Date.now() })
+    const patch: Partial<Book> = {
+      currentPage,
+      progress,
+      readingOffset: Math.max(-1, Math.min(1, offset)),
+      lastOpenedAt: Date.now(),
+    }
+    if (pageCount > 0 && currentPage >= pageCount) {
+      const existing = await db.books.get(id)
+      if (existing && existing.finishedAt === null) patch.finishedAt = Date.now()
+    }
+    await db.books.update(id, patch)
+  },
+
+  /**
+   * Marks a book read, or puts it back in progress.
+   *
+   * Unfinishing deliberately leaves `currentPage` alone: someone reopening a
+   * book they had finished wants the place they stopped, not page one.
+   */
+  async setFinished(id: BookId, finished: boolean): Promise<void> {
+    await db.books.update(id, { finishedAt: finished ? Date.now() : null, updatedAt: Date.now() })
+  },
+
+  /**
+   * Writes the current on-screen order into `shelfOrder` for the whole library.
+   *
+   * Run when someone drags a book into place on a shelf that is not in their
+   * own order — sorted by title, say. Their gesture means "arrange it like
+   * this, starting from what I am looking at", and without this the move would
+   * be computed against neighbours that have nothing to do with `shelfOrder`
+   * and would land the book somewhere arbitrary.
+   *
+   * Spaced by 1000 so the moves after it have room to land between books
+   * without ever needing to do this again.
+   */
+  async seedShelfOrder(idsInOrder: BookId[]): Promise<void> {
+    await db.transaction('rw', db.books, async () => {
+      await Promise.all(idsInOrder.map((id, i) => db.books.update(id, { shelfOrder: (i + 1) * 1000 })))
+    })
+  },
+
+  /** Places a book between two others in the reader's own arrangement. */
+  async reorder(id: BookId, before: BookId | null, after: BookId | null): Promise<void> {
+    const [b, a] = await Promise.all([
+      before ? db.books.get(before) : Promise.resolve(undefined),
+      after ? db.books.get(after) : Promise.resolve(undefined),
+    ])
+    await db.books.update(id, { shelfOrder: orderBetween(b?.shelfOrder, a?.shelfOrder) })
   },
 
   async touch(id: BookId): Promise<void> {
@@ -119,15 +193,26 @@ export const booksRepo = {
     })
   },
 
-  /** Same completeness requirement as `remove`, for the whole library. */
+  /**
+   * Same completeness requirement as `remove`, for the whole library — and the
+   * shelves go with it. Collections left behind after "remove everything" are
+   * empty furniture the reader has to clear away a second time.
+   */
   async clearAll(): Promise<void> {
-    await db.transaction('rw', db.books, db.highlights, db.bookmarks, db.annotations, db.readingDays, async () => {
-      await db.highlights.clear()
-      await db.bookmarks.clear()
-      await db.annotations.clear()
-      await db.readingDays.clear()
-      await db.books.clear()
-    })
+    // The array form, not six positional arguments: Dexie's varargs overloads
+    // stop at five tables and quietly stop type-checking past that.
+    await db.transaction(
+      'rw',
+      [db.books, db.highlights, db.bookmarks, db.annotations, db.readingDays, db.collections],
+      async () => {
+        await db.highlights.clear()
+        await db.bookmarks.clear()
+        await db.annotations.clear()
+        await db.readingDays.clear()
+        await db.collections.clear()
+        await db.books.clear()
+      },
+    )
   },
 
   count(): Promise<number> {

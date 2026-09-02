@@ -1,11 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'motion/react'
-import { BookOpen, Pencil, Trash2 } from 'lucide-react'
+import { BookOpen, Check, FolderPlus, Pencil, RotateCcw, Trash2 } from 'lucide-react'
 
 export interface MenuAnchor {
   bookId: string
   element: HTMLElement
+}
+
+export interface BookMenuActions {
+  onOpen: (id: string) => void
+  onEdit: (id: string) => void
+  onDelete: (id: string) => void
+  onFile: (id: string) => void
+  onToggleFinished: (id: string) => void
+  /** Present only while a collection is the shelf being viewed. */
+  onRemoveFromCollection?: (id: string) => void
+  /** Name of that collection, for the label. */
+  collectionName?: string
+  finished: boolean
 }
 
 /**
@@ -19,19 +32,18 @@ export function BookMenu({
   onOpen,
   onEdit,
   onDelete,
-}: {
-  anchor: MenuAnchor
-  onClose: () => void
-  onOpen: (id: string) => void
-  onEdit: (id: string) => void
-  onDelete: (id: string) => void
-}) {
+  onFile,
+  onToggleFinished,
+  onRemoveFromCollection,
+  collectionName,
+  finished,
+}: { anchor: MenuAnchor; onClose: () => void } & BookMenuActions) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
 
   useLayoutEffect(() => {
     const rect = anchor.element.getBoundingClientRect()
-    const menuHeight = ref.current?.offsetHeight ?? 132
+    const menuHeight = ref.current?.offsetHeight ?? 224
     const menuWidth = ref.current?.offsetWidth ?? 168
     const spaceBelow = window.innerHeight - rect.bottom
     const top = spaceBelow < menuHeight + 12 ? rect.top - menuHeight - 6 : rect.bottom + 6
@@ -57,6 +69,26 @@ export function BookMenu({
 
   const items = [
     { label: 'Open', icon: BookOpen, run: () => onOpen(anchor.bookId) },
+    {
+      // The only way to file a book on a touch screen, where there is no drag.
+      label: 'Add to collection…',
+      icon: FolderPlus,
+      run: () => onFile(anchor.bookId),
+    },
+    ...(onRemoveFromCollection && collectionName
+      ? [
+          {
+            label: `Remove from ${collectionName}`,
+            icon: FolderPlus,
+            run: () => onRemoveFromCollection(anchor.bookId),
+          },
+        ]
+      : []),
+    {
+      label: finished ? 'Mark as unread' : 'Mark as finished',
+      icon: finished ? RotateCcw : Check,
+      run: () => onToggleFinished(anchor.bookId),
+    },
     { label: 'Edit details', icon: Pencil, run: () => onEdit(anchor.bookId) },
     { label: 'Remove', icon: Trash2, run: () => onDelete(anchor.bookId), danger: true },
   ]

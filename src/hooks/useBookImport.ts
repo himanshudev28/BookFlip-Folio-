@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
-import { booksRepo } from '@/lib/db'
+import { booksRepo, findDuplicate, type DuplicateMatch } from '@/lib/db'
 import { ingestPdf } from '@/lib/pdf/ingest'
+import { fingerprint } from '@/lib/pdf/fingerprint'
 import { requestPersistentStorage } from '@/lib/storage/estimate'
 
 export interface ImportJob {
@@ -8,6 +9,22 @@ export interface ImportJob {
   fileName: string
   status: 'reading' | 'done' | 'error'
   error?: string
+}
+
+/**
+ * What the reader chose to do about a book that is already on the shelf.
+ *
+ * Only two outcomes concern the import queue: keep going with this file, or
+ * drop it. "Open the one I have" is `skip` plus a navigation, and the
+ * navigation belongs to the page — a hook that imports books has no business
+ * deciding where the router goes.
+ */
+export type DuplicateDecision = 'add' | 'skip'
+
+export interface DuplicatePrompt {
+  fileName: string
+  match: DuplicateMatch
+  decide: (decision: DuplicateDecision) => void
 }
 
 /**
@@ -20,6 +37,30 @@ export interface ImportJob {
 export function useBookImport(onImported?: (bookId: string) => void) {
   const [jobs, setJobs] = useState<ImportJob[]>([])
   const askedForPersistence = useRef(false)
+  const [duplicate, setDuplicate] = useState<DuplicatePrompt | null>(null)
+
+  /**
+   * Blocks this one import until the reader answers.
+   *
+   * The queue is sequential already, so awaiting a person here does not stall
+   * anything that could otherwise be progressing — and asking about four
+   * duplicates at once, out of order, would be worse than asking about each in
+   * the order they were dropped.
+   */
+  const askAboutDuplicate = useCallback(
+    (fileName: string, match: DuplicateMatch) =>
+      new Promise<DuplicateDecision>((resolve) => {
+        setDuplicate({
+          fileName,
+          match,
+          decide: (decision) => {
+            setDuplicate(null)
+            resolve(decision)
+          },
+        })
+      }),
+    [],
+  )
 
   const importFiles = useCallback(
     async (files: File[]) => {
@@ -54,8 +95,23 @@ export function useBookImport(onImported?: (bookId: string) => void) {
         const file = pdfs[i]
         const job = queued[i]
         try {
+          // Fingerprint before parsing. Asking "you already have this" is worth
+          // far more before a 300-page book has been rasterised than after.
+          const hash = await fingerprint(file)
+          const match = await findDuplicate(file, hash)
+
+          if (match) {
+            const decision = await askAboutDuplicate(file.name, match)
+            if (decision === 'skip') {
+              // Removed outright rather than marked failed: declining to add a
+              // book you already own is not an error to be reported back.
+              setJobs((prev) => prev.filter((j) => j.id !== job.id))
+              continue
+            }
+          }
+
           const result = await ingestPdf(file)
-          const id = await booksRepo.add(result)
+          const id = await booksRepo.add({ ...result, contentHash: hash })
           setJobs((prev) => prev.map((j) => (j.id === job.id ? { ...j, status: 'done' } : j)))
           onImported?.(id)
         } catch (err) {
@@ -75,12 +131,12 @@ export function useBookImport(onImported?: (bookId: string) => void) {
         setJobs((prev) => prev.filter((j) => j.status === 'error'))
       }, 2200)
     },
-    [onImported],
+    [onImported, askAboutDuplicate],
   )
 
   const dismiss = useCallback((id: string) => {
     setJobs((prev) => prev.filter((j) => j.id !== id))
   }, [])
 
-  return { jobs, importFiles, dismiss, busy: jobs.some((j) => j.status === 'reading') }
+  return { jobs, importFiles, dismiss, duplicate, busy: jobs.some((j) => j.status === 'reading') }
 }

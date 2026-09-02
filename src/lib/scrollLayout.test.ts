@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { columnHeight, pageAtCentre, pageOffset, visibleRange } from './scrollLayout.ts'
+import {
+  columnHeight,
+  offsetWithinPage,
+  pageAtCentre,
+  pageOffset,
+  scrollTopFor,
+  visibleRange,
+} from './scrollLayout.ts'
 
 // A 600px page with an 18px gap: pitch 618. Viewport 700px, so a little over
 // one page is on screen at a time — the interesting case for the window.
@@ -72,4 +79,34 @@ test('degenerate geometry does not produce nonsense', () => {
   assert.equal(pageAtCentre(0, 0, 0, 0), 1)
   const empty = visibleRange(0, VIEW, 0, 0, 1)
   assert.ok(empty.last < empty.first, 'an empty book should mount nothing')
+})
+
+test('the offset within a page round-trips through the scroll position', () => {
+  // Two thirds of the way down page 214 — the case the whole field exists for.
+  const scrollTop = pageOffset(214, STEP) + STEP * (2 / 3)
+  const offset = offsetWithinPage(scrollTop, 214, STEP)
+
+  assert.ok(Math.abs(offset - 2 / 3) < 1e-9)
+  assert.ok(Math.abs(scrollTopFor(214, offset, STEP) - scrollTop) < 1e-9)
+})
+
+test('the offset is signed, because the reported page is measured at the centre', () => {
+  // `pageAtCentre` can report page 6 while the viewport top is still on 5.
+  const scrollTop = pageOffset(5, STEP) + PAGE - 40
+  const page = pageAtCentre(scrollTop, VIEW, STEP, 400)
+  assert.equal(page, 6)
+
+  const offset = offsetWithinPage(scrollTop, page, STEP)
+  assert.ok(offset < 0, 'the top edge is still above the page being reported')
+  assert.ok(Math.abs(scrollTopFor(page, offset, STEP) - scrollTop) < 1e-9)
+})
+
+test('an offset beyond a page either way is clamped, never stored as a jump', () => {
+  assert.equal(offsetWithinPage(pageOffset(1, STEP) + STEP * 12, 1, STEP), 1)
+  assert.equal(offsetWithinPage(0, 40, STEP), -1)
+  assert.equal(offsetWithinPage(100, 1, 0), 0)
+})
+
+test('restoring never scrolls above the top of the column', () => {
+  assert.equal(scrollTopFor(1, -0.5, STEP), 0)
 })

@@ -11,6 +11,15 @@ interface ConfirmDialogProps {
   body: ReactNode
   confirmLabel: string
   cancelLabel?: string
+  /**
+   * A third way out, for questions that genuinely have one.
+   *
+   * Deliberately optional and deliberately not a second primary button: a
+   * dialog with two equally weighted actions makes the reader decide which is
+   * the safe one. This sits beside the primary as a quieter alternative.
+   */
+  secondaryLabel?: string
+  onSecondary?: () => void
   destructive?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -22,6 +31,8 @@ export function ConfirmDialog({
   body,
   confirmLabel,
   cancelLabel = 'Cancel',
+  secondaryLabel,
+  onSecondary,
   destructive = false,
   onConfirm,
   onCancel,
@@ -59,10 +70,15 @@ export function ConfirmDialog({
           >
             <h2 className="text-[1.3rem] leading-snug">{title}</h2>
             <div className="mt-2 text-[0.875rem] leading-relaxed text-ink-secondary">{body}</div>
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
               <Button variant="ghost" onClick={onCancel}>
                 {cancelLabel}
               </Button>
+              {secondaryLabel && onSecondary && (
+                <Button variant="secondary" onClick={onSecondary}>
+                  {secondaryLabel}
+                </Button>
+              )}
               <Button variant={destructive ? 'danger' : 'primary'} onClick={onConfirm}>
                 {confirmLabel}
               </Button>

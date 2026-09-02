@@ -55,7 +55,8 @@ export function ReaderPage() {
   const [searchOpen, setSearchOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [resumeAsked, setResumeAsked] = useState(false)
-  const [resumeAt, setResumeAt] = useState<number | null>(null)
+  /** The page the book was reopened at, shown once as a note, not a question. */
+  const [resumedAt, setResumedAt] = useState<number | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [inkOpen, setInkOpen] = useState(false)
@@ -72,8 +73,22 @@ export function ReaderPage() {
   const pageMode = settings.pageMode === 'double' && !canDouble ? 'single' : settings.pageMode
   const isScroll = pageMode === 'scroll'
 
-  const { book, doc, ready, error, page, pageCount, geometry, goToPage, step, canGoNext, canGoPrev, progress } =
-    useReader({
+  const {
+    book,
+    doc,
+    ready,
+    error,
+    page,
+    pageCount,
+    geometry,
+    goToPage,
+    step,
+    canGoNext,
+    canGoPrev,
+    progress,
+    resumeOffset,
+    setOffset,
+  } = useReader({
       bookId,
       pageMode,
       zoomMode: settings.zoomMode,
@@ -120,7 +135,7 @@ export function ReaderPage() {
     // The search panel is anchored under the top bar. Letting the bar retire
     // from under it leaves the panel floating over the page attached to
     // nothing — so it counts as chrome held open, like the settings sheet.
-    settingsOpen || resumeAt !== null || noteOpen || inkOpen || searchOpen,
+    settingsOpen || noteOpen || inkOpen || searchOpen,
   )
 
   const { selection, clear: clearSelection } = useTextSelection(ready && !noteOpen && tool === null)
@@ -156,8 +171,18 @@ export function ReaderPage() {
     [bookId, selection, clearSelection],
   )
 
-  // Offer to pick up where they left off (spec §17). Asked once per opening,
-  // and only when there is somewhere meaningful to return to.
+  /**
+   * Picking up where they left off (spec §17).
+   *
+   * The book is already open at the right page — `useReader` restores it from
+   * the record before the first paint, and in the scrolling view at the exact
+   * place on that page. So this is not a question. It used to be one, and the
+   * question was strange: a dialog asking "continue from page 214?" while
+   * showing page 214, whose only real option was to throw the place away.
+   *
+   * What is left is a note saying where they are and one quiet way back to the
+   * beginning. It retires on its own.
+   */
   useEffect(() => {
     if (!ready || !book || resumeAsked) return
     setResumeAsked(true)
@@ -166,8 +191,15 @@ export function ReaderPage() {
       goToPage(target)
       return
     }
-    if (book.currentPage > 1 && book.progress > 0 && book.progress < 1) setResumeAt(book.currentPage)
+    if (book.currentPage > 1 && book.progress > 0) setResumedAt(book.currentPage)
   }, [ready, book, resumeAsked, params, goToPage])
+
+  // Long enough to read and act on, short enough not to become furniture.
+  useEffect(() => {
+    if (resumedAt === null) return
+    const timer = window.setTimeout(() => setResumedAt(null), 7000)
+    return () => window.clearTimeout(timer)
+  }, [resumedAt])
 
   /** Turns are dispatched to the spread so buttons and keys animate like a drag. */
   const requestTurn = useCallback(
@@ -376,6 +408,8 @@ export function ReaderPage() {
                 page={page}
                 pageCount={pageCount}
                 onPageChange={goToPage}
+                resumeOffset={resumeOffset}
+                onOffsetChange={setOffset}
                 bookId={bookId}
                 tool={tool}
                 inkColor={inkColor}
@@ -492,43 +526,31 @@ export function ReaderPage() {
         )}
       </AnimatePresence>
 
-      {/* Resume */}
+      {/* Where we picked up */}
       <AnimatePresence>
-        {resumeAt !== null && (
+        {resumedAt !== null && (
           <motion.div
-            initial={{ opacity: 0, y: 14 }}
+            initial={reduced ? { opacity: 0 } : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
             transition={maybe(micro, reduced)}
-            className="absolute bottom-20 left-1/2 z-40 w-[min(340px,calc(100vw-3rem))] -translate-x-1/2 rounded-2xl border border-[var(--rule)] bg-[var(--surface-raised)] p-5 shadow-[var(--shadow-raised)]"
+            className="absolute bottom-20 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full border border-[var(--rule)] bg-[var(--surface-raised)] py-2 pl-4 pr-2 shadow-[var(--shadow-lift)]"
           >
-            <p className="font-display text-[1.15rem] leading-snug text-ink">
-              Continue from page {resumeAt}?
-            </p>
-            <p className="mt-1 text-[0.75rem] text-ink-muted">You were {Math.round((book?.progress ?? 0) * 100)}% through.</p>
-            <div className="mt-4 flex gap-2">
-              <Button
-                variant="primary"
-                size="sm"
-                className="flex-1"
-                onClick={() => {
-                  goToPage(resumeAt)
-                  setResumeAt(null)
-                }}
-              >
-                Continue reading
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  goToPage(1)
-                  setResumeAt(null)
-                }}
-              >
-                From the start
-              </Button>
-            </div>
+            <span className="text-[0.8125rem] text-ink-secondary">
+              Picked up at page {resumedAt}
+              <span className="mx-1.5 text-[var(--rule-strong)]">·</span>
+              <span className="tabular-nums text-ink-muted">{Math.round((book?.progress ?? 0) * 100)}%</span>
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                goToPage(1)
+                setResumedAt(null)
+              }}
+            >
+              Start over
+            </Button>
           </motion.div>
         )}
       </AnimatePresence>

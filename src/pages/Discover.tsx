@@ -10,14 +10,18 @@ import { useDiscovery } from '@/hooks/useDiscovery'
 import { useSettings } from '@/hooks/useSettings'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { browseSubject, SUBJECT_SHELVES } from '@/lib/discovery/openLibrary'
+import { SOURCES, sourceById } from '@/lib/discovery/sources'
+import type { SourceId } from '@/lib/discovery/source'
 import type { DiscoveredBook } from '@/lib/discovery/types'
 import { settingsRepo } from '@/lib/db'
 import { maybe, micro } from '@/lib/motion'
 import { cn } from '@/lib/cn'
 
 export function DiscoverPage() {
-  const { query, setQuery, books, total, loading, error, offline, retry } = useDiscovery()
   const settings = useSettings()
+  const { query, setQuery, books, total, loading, error, offline, retry } = useDiscovery(
+    settings.discoverySources,
+  )
   const reduced = useReducedMotion()
   const inputRef = useRef<HTMLInputElement>(null)
   const [selected, setSelected] = useState<DiscoveredBook | null>(null)
@@ -120,6 +124,38 @@ export function DiscoverPage() {
           </div>
         )}
 
+        {/* Which catalogues to ask. Shown while searching as well, because
+            "no results" and "you have Google Books turned off" look identical
+            otherwise, and only one of them is the reader's to fix. */}
+        <div className="mb-7 flex flex-wrap items-center gap-2">
+          <span className="text-[0.625rem] uppercase tracking-[0.1em] text-ink-faint">Sources</span>
+          {SOURCES.map((source) => {
+            const on = settings.discoverySources.includes(source.id)
+            return (
+              <button
+                key={source.id}
+                onClick={() => void settingsRepo.update({ discoverySources: toggleSource(settings.discoverySources, source.id) })}
+                aria-pressed={on}
+                title={source.blurb}
+                className={cn(
+                  'rounded-full border px-3 py-1 text-[0.75rem] transition-colors duration-150',
+                  on
+                    ? 'border-[var(--accent)] bg-[var(--accent-wash)] text-ink'
+                    : 'border-[var(--rule)] text-ink-faint hover:border-[var(--rule-strong)] hover:text-ink-muted',
+                )}
+              >
+                {source.name}
+              </button>
+            )
+          })}
+        </div>
+
+        {settings.discoverySources.length === 0 && (
+          <p className="mb-7 text-[0.75rem] text-ink-muted">
+            Every source is switched off, so there is nothing to search.
+          </p>
+        )}
+
         {!searching && (
           <div className="mb-9 flex flex-wrap gap-2">
             {SUBJECT_SHELVES.map((s) => (
@@ -193,9 +229,16 @@ export function DiscoverPage() {
                   {book.authors[0] ?? 'Unknown'}
                   {book.firstPublishYear ? ` · ${book.firstPublishYear}` : ''}
                 </p>
-                {book.access === 'public' && (
+                {book.access === 'public' ? (
                   <p className="mt-1 text-[0.625rem] uppercase tracking-[0.08em] text-[var(--accent)]">
                     Free to keep
+                  </p>
+                ) : (
+                  // Which catalogue found it. Only worth saying when there is
+                  // nothing to import, because then where it came from is the
+                  // only thing that explains what can be done with it.
+                  <p className="mt-1 truncate text-[0.625rem] text-ink-faint">
+                    {sourceById(book.source)?.name}
                   </p>
                 )}
               </motion.button>
@@ -206,7 +249,7 @@ export function DiscoverPage() {
         {!busy && !error && searching && results.length === 0 && (
           <EmptyState
             headline="Nothing under that name."
-            body={`Open Library has no match for “${query}”. Try an author, or a subject like “astronomy”.`}
+            body={`No catalogue has a match for “${query}”. Try an author, or a subject like “astronomy”.`}
           />
         )}
 
@@ -236,4 +279,15 @@ function ResultsSkeleton() {
       ))}
     </div>
   )
+}
+
+/**
+ * Turning a catalogue on or off.
+ *
+ * Turning the last one off is allowed. Silently refusing a click is a worse
+ * answer than letting the reader do it and saying plainly what has happened —
+ * which the line above the results does.
+ */
+function toggleSource(current: SourceId[], id: SourceId): SourceId[] {
+  return current.includes(id) ? current.filter((s) => s !== id) : [...current, id]
 }
