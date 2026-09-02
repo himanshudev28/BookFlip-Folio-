@@ -5,6 +5,7 @@ import { Leaf } from './Leaf'
 import { GlLeaf } from './GlLeaf'
 import { BookmarkRibbon } from './BookmarkRibbon'
 import { spreadPages } from '@/hooks/useReader'
+import { blockDepth, blockSplit } from '@/lib/covers'
 import type { PdfDocument } from '@/lib/pdf/PdfDocument'
 import type { ReaderGeometry } from '@/hooks/useReader'
 import type { AnimationMode, FlipStyle, InkColor } from '@/types'
@@ -139,6 +140,12 @@ export function BookSpread({
   }
 
   const bookWidth = isDouble ? pageWidth * 2 : pageWidth
+
+  // The block of leaves either side of the opening (spec §35). Not decoration:
+  // it is the only thing on screen that says how far through a book you are
+  // without being read, and it is what makes a 40-page pamphlet and an
+  // 800-page reference look like different objects when they are open.
+  const block = useMemo(() => blockSplit(page, pageCount, blockDepth(pageCount)), [page, pageCount])
   const spineX = isDouble ? pageWidth : 0
 
   const canGo = useCallback(
@@ -371,6 +378,13 @@ export function BookSpread({
         }}
       />
 
+      {/* The leaves either side of the opening. Behind the pages and pushed
+          outward, so most of each block is tucked under the board and only its
+          fore edge shows — which is how you actually see the block of a book
+          you are holding open. */}
+      <PageBlock side="left" depth={block.left} settle={animated} />
+      <PageBlock side="right" depth={block.right} settle={animated} />
+
       <div style={{ position: 'absolute', inset: 0, display: 'flex', transformStyle: 'preserve-3d' }}>
         {isDouble && (
           <PageLeaf side="left" width={pageWidth} height={pageHeight}>
@@ -425,6 +439,64 @@ export function BookSpread({
         />
       )}
     </div>
+  )
+}
+
+/**
+ * The stack of leaves on one side of the opening (spec §35).
+ *
+ * Two things make this read as paper rather than as a grey bar. The stripes
+ * are one device pixel apart, so it is *leaves* and not a gradient; and the
+ * shading is darkest where the block meets the page, so the block reads as
+ * tucked under the board rather than glued to the side of it.
+ *
+ * It changes width only when the page changes, so the transition is CSS. There
+ * is nothing here for the compositor to do during a turn, which is the point —
+ * the turning sheet has the whole frame budget.
+ */
+function PageBlock({ side, depth, settle }: { side: 'left' | 'right'; depth: number; settle: boolean }) {
+  // A block of a fraction of a pixel is not a thin book, it is an artefact.
+  if (depth < 0.5) return null
+
+  const outward = Math.round(depth * 0.62)
+
+  return (
+    <div
+      aria-hidden
+      style={{
+        position: 'absolute',
+        // Slightly shorter than the page: a book's leaves sit inside its
+        // boards, and a block running the exact height of the page reads as a
+        // border drawn on the page instead.
+        top: '1.5%',
+        bottom: '1.5%',
+        [side]: 0,
+        width: depth,
+        transform: `translateX(${side === 'left' ? -outward : outward}px)`,
+        borderRadius: side === 'left' ? '2px 0 0 2px' : '0 2px 2px 0',
+        // Layered over `--paper-edge`, so the block follows the reader's chosen
+        // paper stock — warm stock gets warm leaves, dark stock dark ones —
+        // with both a light and a dark line so the leaves stay legible on any
+        // of the three.
+        background: [
+          'repeating-linear-gradient(to right,',
+          'rgb(255 255 255 / 0.10) 0px, rgb(255 255 255 / 0.10) 1px,',
+          'rgb(0 0 0 / 0.20) 1px, rgb(0 0 0 / 0.20) 2px)',
+          ', var(--paper-edge)',
+        ].join(' '),
+        boxShadow:
+          side === 'left'
+            ? 'inset -3px 0 4px rgb(0 0 0 / 0.26), inset 2px 0 3px rgb(0 0 0 / 0.16)'
+            : 'inset 3px 0 4px rgb(0 0 0 / 0.26), inset -2px 0 3px rgb(0 0 0 / 0.16)',
+        // The compression the brief asks for: the block thickens and thins as
+        // pages move across, over roughly the length of a turn, so it settles
+        // rather than snapping to its new size the instant the page commits.
+        transition: settle
+          ? 'width 480ms var(--ease-paper), transform 480ms var(--ease-paper)'
+          : 'none',
+        pointerEvents: 'none',
+      }}
+    />
   )
 }
 

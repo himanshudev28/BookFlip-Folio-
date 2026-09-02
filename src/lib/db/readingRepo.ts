@@ -18,21 +18,45 @@ export const readingRepo = {
    * being hidden — would each read the same total and the later would erase the
    * earlier's minutes.
    */
-  async record(bookId: string, seconds: number, pagesTurned: number, at = new Date()): Promise<void> {
+  async record(
+    bookId: string,
+    seconds: number,
+    pagesTurned: number,
+    page?: number,
+    at = new Date(),
+  ): Promise<void> {
     if (seconds <= 0 && pagesTurned <= 0) return
     const date = localDay(at)
     const id = `${bookId}:${date}`
 
     await db.transaction('rw', db.readingDays, async () => {
       const existing = await db.readingDays.get(id)
+      // The span, widened by every page seen today. Widened rather than
+      // overwritten, so flipping back to check something earlier extends the
+      // range instead of rewriting the day as though it ended there.
+      const seen = typeof page === 'number' && page > 0 ? page : null
+      const first = existing?.firstPage ?? null
+      const last = existing?.lastPage ?? null
+
       await db.readingDays.put({
         id,
         bookId,
         date,
         seconds: (existing?.seconds ?? 0) + Math.max(0, Math.round(seconds)),
         pagesTurned: (existing?.pagesTurned ?? 0) + Math.max(0, pagesTurned),
+        firstPage: seen === null ? first : first === null ? seen : Math.min(first, seen),
+        lastPage: seen === null ? last : last === null ? seen : Math.max(last, seen),
       })
     })
+  },
+
+  /** The most recent day this book was read, or null if it never was. */
+  async lastDay(bookId: string): Promise<ReadingDay | null> {
+    const days = await readingRepo.forBook(bookId)
+    for (let i = days.length - 1; i >= 0; i--) {
+      if (days[i].seconds > 0 || days[i].pagesTurned > 0) return days[i]
+    }
+    return null
   },
 
   /** Every day on record, oldest first. */

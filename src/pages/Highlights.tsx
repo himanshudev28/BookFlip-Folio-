@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { AnimatePresence, motion } from 'motion/react'
-import { Trash2 } from 'lucide-react'
+import { NotebookPen, Trash2 } from 'lucide-react'
 import { AppShell } from '@/components/ui/AppShell'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Button } from '@/components/ui/Button'
+import { NoteComposer, type NoteSeed } from '@/components/notes/NoteComposer'
 import { useHighlights } from '@/hooks/useHighlights'
 import { useBooks } from '@/hooks/useBooks'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
@@ -31,6 +32,7 @@ export function HighlightsPage() {
 
   const [bookFilter, setBookFilter] = useState<string>('all')
   const [colorFilter, setColorFilter] = useState<HighlightColor | 'all'>('all')
+  const [noteSeed, setNoteSeed] = useState<NoteSeed | null>(null)
 
   const bookTitles = useMemo(() => new Map(books?.map((b) => [b.id, b]) ?? []), [books])
 
@@ -141,13 +143,35 @@ export function HighlightsPage() {
                           </p>
                         </button>
 
-                        <button
-                          onClick={() => void highlightsRepo.remove(h.id)}
-                          aria-label="Delete highlight"
-                          className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full text-ink-faint opacity-0 transition-opacity duration-150 hover:bg-[var(--accent-wash)] hover:text-ink focus-visible:opacity-100 group-hover:opacity-100"
-                        >
-                          <Trash2 size={14} strokeWidth={1.6} />
-                        </button>
+                        <div className="absolute right-3 top-3 flex items-center gap-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100">
+                          {/* Reviewing highlights is where a passage most often
+                              turns into a thought worth keeping, so the way out
+                              to My Notes belongs here rather than only in the
+                              reader. The passage travels with it as the quote. */}
+                          <button
+                            onClick={() =>
+                              setNoteSeed({
+                                bookId: h.bookId,
+                                pageNumber: h.pageNumber,
+                                sourceTitle: book?.title ?? '',
+                                sourceText: h.text,
+                                body: h.note,
+                              })
+                            }
+                            aria-label="Keep this in My Notes"
+                            title="Keep this in My Notes"
+                            className="grid h-8 w-8 place-items-center rounded-full text-ink-faint transition-colors hover:bg-[var(--accent-wash)] hover:text-ink"
+                          >
+                            <NotebookPen size={14} strokeWidth={1.6} />
+                          </button>
+                          <button
+                            onClick={() => void highlightsRepo.remove(h.id)}
+                            aria-label="Delete highlight"
+                            className="grid h-8 w-8 place-items-center rounded-full text-ink-faint transition-colors hover:bg-[var(--accent-wash)] hover:text-ink"
+                          >
+                            <Trash2 size={14} strokeWidth={1.6} />
+                          </button>
+                        </div>
                       </motion.article>
                     )
                   })}
@@ -157,6 +181,13 @@ export function HighlightsPage() {
           </>
         )}
       </div>
+
+      <NoteComposer
+        open={noteSeed !== null}
+        seed={noteSeed ?? undefined}
+        books={books ?? []}
+        onClose={() => setNoteSeed(null)}
+      />
     </AppShell>
   )
 }

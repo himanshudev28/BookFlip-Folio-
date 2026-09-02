@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Maximize2,
   Minimize2,
+  NotebookPen,
   PenLine,
   Search,
   Settings2,
@@ -16,6 +17,7 @@ import { BookSpread } from '@/components/reader/BookSpread'
 import { ScrollReader } from '@/components/reader/ScrollReader'
 import { cn } from '@/lib/cn'
 import { SelectionToolbar } from '@/components/reader/SelectionToolbar'
+import { NoteComposer, type NoteSeed } from '@/components/notes/NoteComposer'
 import { NoteDialog } from '@/components/reader/NoteDialog'
 import { InkToolbar } from '@/components/reader/InkToolbar'
 import type { ActiveTool } from '@/components/reader/AnnotationLayer'
@@ -29,6 +31,11 @@ import { Sheet } from '@/components/ui/Sheet'
 import { Button } from '@/components/ui/Button'
 import { IconButton } from '@/components/ui/IconButton'
 import { useReader } from '@/hooks/useReader'
+import { useAdvancedMotion } from '@/hooks/useAdvancedMotion'
+import { useAmbience } from '@/hooks/useAmbience'
+import { useBookMemory, describeMarks } from '@/hooks/useBookMemory'
+import { useBooks } from '@/hooks/useBooks'
+import { formatDuration, formatPageRange, relativeDay } from '@/lib/reading/stats'
 import { useSettings } from '@/hooks/useSettings'
 import { useElementSize } from '@/hooks/useElementSize'
 import { useAutoHideChrome } from '@/hooks/useAutoHideChrome'
@@ -57,6 +64,8 @@ export function ReaderPage() {
   const [resumeAsked, setResumeAsked] = useState(false)
   /** The page the book was reopened at, shown once as a note, not a question. */
   const [resumedAt, setResumedAt] = useState<number | null>(null)
+  /** What the composer should open with, or null when it is closed. */
+  const [noteSeed, setNoteSeed] = useState<NoteSeed | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
   const [noteOpen, setNoteOpen] = useState(false)
   const [inkOpen, setInkOpen] = useState(false)
@@ -126,6 +135,21 @@ export function ReaderPage() {
   // Only once the book is actually open: the seconds spent waiting for a PDF
   // to parse are not reading.
   useReadingClock(bookId, page, ready)
+  useAmbience(settings.ambience, settings.ambienceVolume, true)
+  const advancedMotion = useAdvancedMotion()
+
+  // Frozen at open — see the note on the hook. `books` is only here so the
+  // composer can offer the whole library when someone re-files a note.
+  const memory = useBookMemory(bookId, ready)
+  const libraryBooks = useBooks()
+
+  const openNote = useCallback(
+    (seed: NoteSeed) => {
+      setResumedAt(null)
+      setNoteSeed(seed)
+    },
+    [],
+  )
 
   const bookmarks = useBookBookmarks(bookId)
   const isBookmarked = bookmarks?.some((b) => b.pageNumber === page) ?? false
@@ -197,7 +221,9 @@ export function ReaderPage() {
   // Long enough to read and act on, short enough not to become furniture.
   useEffect(() => {
     if (resumedAt === null) return
-    const timer = window.setTimeout(() => setResumedAt(null), 7000)
+    // Long enough to read the memory card, which is several lines; the bare
+    // "picked up at page N" needs far less and gets the same, harmlessly.
+    const timer = window.setTimeout(() => setResumedAt(null), 10000)
     return () => window.clearTimeout(timer)
   }, [resumedAt])
 
@@ -326,6 +352,21 @@ export function ReaderPage() {
     >
       <ReaderBackdrop url={backdropUrl} dim={settings.backdropDim} />
 
+      {/* The last beat of opening a book (spec §38): the reader rises into the
+          wash the cover left behind. The background is painted on the element
+          above, not on this one, so the handover has no seam to flash through —
+          only what sits on the desk fades up. */}
+      <motion.div
+        className="pointer-events-none absolute inset-0 z-40"
+        // Starts opaque and clears. With the set pieces off, `initial={false}`
+        // makes the element begin at its animate value — already invisible —
+        // so nothing is drawn and nothing fades.
+        initial={advancedMotion ? { opacity: 1 } : false}
+        animate={{ opacity: 0 }}
+        style={{ background: 'var(--ground)' }}
+        transition={{ duration: 0.34, ease: [0.4, 0, 0.2, 1] }}
+      />
+
       {/* Top bar */}
       <AnimatePresence>
         {chromeVisible && (
@@ -366,7 +407,14 @@ export function ReaderPage() {
             >
               <BookmarkIcon size={17} strokeWidth={1.7} fill={isBookmarked ? 'currentColor' : 'none'} />
             </IconButton>
-            <IconButton label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'} onClick={toggleFullscreen}>
+            {/* Hidden on a phone: the bar is now seven controls wide, the
+                title is what gets squeezed, and a phone browser has its own
+                fullscreen. */}
+            <IconButton
+              label={fullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+              onClick={toggleFullscreen}
+              className="hidden sm:inline-grid"
+            >
               {fullscreen ? <Minimize2 size={17} strokeWidth={1.6} /> : <Maximize2 size={17} strokeWidth={1.6} />}
             </IconButton>
             <IconButton
@@ -380,6 +428,14 @@ export function ReaderPage() {
               className={inkOpen ? 'text-[var(--accent)]' : undefined}
             >
               <PenLine size={17} strokeWidth={1.7} />
+            </IconButton>
+            <IconButton
+              label="Write a note"
+              onClick={() =>
+                openNote({ bookId, pageNumber: page, sourceTitle: book?.title ?? '' })
+              }
+            >
+              <NotebookPen size={17} strokeWidth={1.7} />
             </IconButton>
             <IconButton label="Reading settings" onClick={() => setSettingsOpen(true)}>
               <Settings2 size={17} strokeWidth={1.6} />
@@ -526,7 +582,10 @@ export function ReaderPage() {
         )}
       </AnimatePresence>
 
-      {/* Where we picked up */}
+      {/* Book memory (spec §25).
+          What this place already means to the reader, said once on arrival and
+          then gone. When there is nothing to remember it collapses to the plain
+          line about where they are, which is the version most openings get. */}
       <AnimatePresence>
         {resumedAt !== null && (
           <motion.div
@@ -534,23 +593,82 @@ export function ReaderPage() {
             animate={{ opacity: 1, y: 0 }}
             exit={reduced ? { opacity: 0 } : { opacity: 0, y: 6 }}
             transition={maybe(micro, reduced)}
-            className="absolute bottom-20 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-full border border-[var(--rule)] bg-[var(--surface-raised)] py-2 pl-4 pr-2 shadow-[var(--shadow-lift)]"
+            className={cn(
+              'absolute bottom-20 left-1/2 z-40 -translate-x-1/2 border border-[var(--rule)] bg-[var(--surface-raised)] shadow-[var(--shadow-lift)]',
+              memory
+                ? 'w-[min(330px,calc(100vw-3rem))] rounded-2xl p-4'
+                : 'flex items-center gap-3 whitespace-nowrap rounded-full py-2 pl-4 pr-2',
+            )}
           >
-            <span className="text-[0.8125rem] text-ink-secondary">
-              Picked up at page {resumedAt}
-              <span className="mx-1.5 text-[var(--rule-strong)]">·</span>
-              <span className="tabular-nums text-ink-muted">{Math.round((book?.progress ?? 0) * 100)}%</span>
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                goToPage(1)
-                setResumedAt(null)
-              }}
-            >
-              Start over
-            </Button>
+            {memory ? (
+              <>
+                <p className="font-ui text-[0.625rem] font-medium uppercase tracking-[0.14em] text-ink-faint">
+                  Last time you were here
+                </p>
+                <p className="mt-1.5 text-[0.8125rem] text-ink-secondary">
+                  {relativeDay(memory.date)}
+                  {memory.seconds > 0 && (
+                    <>
+                      <span className="mx-1.5 text-[var(--rule-strong)]">·</span>
+                      <span className="tabular-nums">{formatDuration(memory.seconds)}</span>
+                    </>
+                  )}
+                  {formatPageRange(memory.firstPage, memory.lastPage) && (
+                    <>
+                      <span className="mx-1.5 text-[var(--rule-strong)]">·</span>
+                      <span className="tabular-nums">
+                        {formatPageRange(memory.firstPage, memory.lastPage)}
+                      </span>
+                    </>
+                  )}
+                </p>
+
+                {describeMarks(memory.highlights, memory.notes) && (
+                  <p className="mt-1 text-[0.75rem] leading-relaxed text-ink-muted">
+                    {describeMarks(memory.highlights, memory.notes)}
+                  </p>
+                )}
+
+                <div className="mt-3 flex items-center justify-between gap-3 border-t border-[var(--rule)] pt-3">
+                  <span className="text-[0.75rem] tabular-nums text-ink-secondary">
+                    Picked up at page {resumedAt}
+                    <span className="mx-1.5 text-[var(--rule-strong)]">·</span>
+                    <span className="text-ink-muted">{Math.round((book?.progress ?? 0) * 100)}%</span>
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-mr-2 shrink-0"
+                    onClick={() => {
+                      goToPage(1)
+                      setResumedAt(null)
+                    }}
+                  >
+                    Start over
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="text-[0.8125rem] text-ink-secondary">
+                  Picked up at page {resumedAt}
+                  <span className="mx-1.5 text-[var(--rule-strong)]">·</span>
+                  <span className="tabular-nums text-ink-muted">
+                    {Math.round((book?.progress ?? 0) * 100)}%
+                  </span>
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    goToPage(1)
+                    setResumedAt(null)
+                  }}
+                >
+                  Start over
+                </Button>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -561,10 +679,25 @@ export function ReaderPage() {
             selection={selection}
             onHighlight={(color) => void saveHighlight(color)}
             onNote={() => setNoteOpen(true)}
+            onKeep={() =>
+              openNote({
+                bookId,
+                pageNumber: selection.anchor.pageNumber,
+                sourceTitle: book?.title ?? '',
+                sourceText: selection.anchor.text,
+              })
+            }
             onCopy={() => void navigator.clipboard?.writeText(selection.anchor.text)}
           />
         )}
       </AnimatePresence>
+
+      <NoteComposer
+        open={noteSeed !== null}
+        seed={noteSeed ?? undefined}
+        books={libraryBooks ?? []}
+        onClose={() => setNoteSeed(null)}
+      />
 
       <NoteDialog
         open={noteOpen}

@@ -1,5 +1,6 @@
 import { memo, useState } from 'react'
-import { motion } from 'motion/react'
+import { AnimatePresence, motion } from 'motion/react'
+import { useAdvancedMotion } from '@/hooks/useAdvancedMotion'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { clothFor } from '@/lib/covers'
 import { droppedBookId, isBookDrag, startBookDrag } from '@/lib/dnd'
@@ -56,7 +57,7 @@ function spineHeight(book: BookSummary): number {
 
 interface SpineProps {
   book: BookSummary
-  onOpen: (id: string) => void
+  onOpen: (id: string, from?: HTMLElement) => void
   onMenu: (id: string, anchor: HTMLElement) => void
   draggable: boolean
   /** Where a dragged book would land relative to this one, if anywhere. */
@@ -66,6 +67,7 @@ interface SpineProps {
   onDragOverSpine: (id: string, side: 'before' | 'after') => void
   onDropOnSpine: (event: React.DragEvent) => void
   dimmed: boolean
+  advanced: boolean
 }
 
 const Spine = memo(function Spine({
@@ -79,6 +81,7 @@ const Spine = memo(function Spine({
   onDragOverSpine,
   onDropOnSpine,
   dimmed,
+  advanced,
 }: SpineProps) {
   const reduced = useReducedMotion()
   const [hovered, setHovered] = useState(false)
@@ -93,7 +96,24 @@ const Spine = memo(function Spine({
   const label = `${book.title}${book.author ? ` — ${book.author}` : ''}`
 
   return (
-    <li
+    <motion.li
+      layout={!reduced}
+      // Removing a book from a shelf of standing books is the one place the
+      // brief's "slides out, and the shelf closes the gap" is literal: it is
+      // drawn out sideways and tips as it goes, and the books either side
+      // close up behind it. `layout` does the closing, and it stays on even
+      // with the set pieces off — a row that jumps shut is not a flourish
+      // anyone asked to be spared.
+      initial={reduced ? false : { opacity: 0, y: 18 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={
+        reduced
+          ? { opacity: 0 }
+          : advanced
+            ? { opacity: 0, x: -18, y: -26, rotate: -14, transition: { duration: 0.32, ease: [0.4, 0, 0.7, 0.2] } }
+            : { opacity: 0, transition: { duration: 0.14 } }
+      }
+      transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 380, damping: 34 }}
       className="relative flex shrink-0 items-end"
       style={{ height: ROW, paddingBottom: ROW - BOOK_ZONE }}
       onDragOver={(e) => {
@@ -126,7 +146,7 @@ const Spine = memo(function Spine({
           onDragStart(book.id)
         }}
         onDragEnd={onDragEnd}
-        onClick={() => onOpen(book.id)}
+        onClick={(e) => onOpen(book.id, e.currentTarget)}
         onContextMenu={(e) => {
           // A shelf has no room for a hover menu button on a 24px spine, so the
           // spine itself is the trigger — right-click on desktop, long-press on
@@ -136,6 +156,7 @@ const Spine = memo(function Spine({
         }}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={() => setHovered(false)}
+        data-book-cover={book.id}
         title={label}
         aria-label={label}
         className="grain relative cursor-pointer overflow-visible rounded-[1px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--ground)]"
@@ -197,7 +218,7 @@ const Spine = memo(function Spine({
           />
         )}
       </button>
-    </li>
+    </motion.li>
   )
 })
 
@@ -207,7 +228,7 @@ const Spine = memo(function Spine({
 
 interface ShelfProps {
   books: BookSummary[]
-  onOpen: (id: string) => void
+  onOpen: (id: string, from?: HTMLElement) => void
   onMenu: (id: string, anchor: HTMLElement) => void
   /**
    * Places `id` between two books. Absent when the current order is not one a
@@ -217,6 +238,7 @@ interface ShelfProps {
 }
 
 export function BookShelfView({ books, onOpen, onMenu, onReorder }: ShelfProps) {
+  const advanced = useAdvancedMotion()
   const [dragging, setDragging] = useState<string | null>(null)
   const [target, setTarget] = useState<{ id: string; side: 'before' | 'after' } | null>(null)
 
@@ -265,29 +287,32 @@ export function BookShelfView({ books, onOpen, onMenu, onReorder }: ShelfProps) 
         backgroundRepeat: 'repeat-y',
       }}
     >
-      {books.map((book) => (
-        <Spine
-          key={book.id}
-          book={book}
-          onOpen={onOpen}
-          onMenu={onMenu}
-          draggable
-          dimmed={dragging === book.id}
-          insertion={target?.id === book.id ? target.side : null}
-          onDragStart={setDragging}
-          onDragEnd={() => {
-            setDragging(null)
-            setTarget(null)
-          }}
-          onDragOverSpine={(id, side) => {
-            if (!reorderable) return
-            setTarget((current) =>
-              current?.id === id && current.side === side ? current : { id, side },
-            )
-          }}
-          onDropOnSpine={handleDrop}
-        />
-      ))}
+      <AnimatePresence initial={false} mode="popLayout">
+        {books.map((book) => (
+          <Spine
+            key={book.id}
+            book={book}
+            onOpen={onOpen}
+            onMenu={onMenu}
+            draggable
+            dimmed={dragging === book.id}
+            insertion={target?.id === book.id ? target.side : null}
+            onDragStart={setDragging}
+            onDragEnd={() => {
+              setDragging(null)
+              setTarget(null)
+            }}
+            onDragOverSpine={(id, side) => {
+              if (!reorderable) return
+              setTarget((current) =>
+                current?.id === id && current.side === side ? current : { id, side },
+              )
+            }}
+            onDropOnSpine={handleDrop}
+            advanced={advanced}
+          />
+        ))}
+      </AnimatePresence>
     </ul>
   )
 }

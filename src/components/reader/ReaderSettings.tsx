@@ -2,6 +2,7 @@ import { Volume2, VolumeX } from 'lucide-react'
 import { playPageTurn } from '@/lib/sound'
 import { FlipStylePicker } from './FlipStylePicker'
 import { BackdropPicker } from './BackdropPicker'
+import { AmbiencePicker } from './AmbiencePicker'
 import { settingsRepo } from '@/lib/db'
 import type { AnimationMode, PageMode, PaperMode, ReadingDirection, Settings, ZoomMode } from '@/types'
 import { cn } from '@/lib/cn'
@@ -194,6 +195,8 @@ export function ReaderSettings({ settings, canDouble }: { settings: Settings; ca
           </span>
         </div>
       </div>
+
+      <AmbiencePicker settings={settings} />
 
       <Choice<Settings['chromeMode']>
         label="Controls"

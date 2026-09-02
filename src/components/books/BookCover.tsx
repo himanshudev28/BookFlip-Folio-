@@ -11,6 +11,12 @@ interface BookCoverProps {
   className?: string
   /** Suppresses the page block + spine for contexts that need a flat image. */
   flat?: boolean
+  /**
+   * Marks this element as *the* on-screen cover for a book, so the open
+   * transition can find where it is without every surface that draws a book
+   * having to know that a transition exists. See `coverRect`.
+   */
+  bookId?: string
 }
 
 /**
@@ -29,6 +35,7 @@ export const BookCover = memo(function BookCover({
   pageCount,
   className,
   flat = false,
+  bookId,
 }: BookCoverProps) {
   const url = useObjectUrl(cover)
   const cloth = clothFor(title + author)
@@ -36,6 +43,7 @@ export const BookCover = memo(function BookCover({
 
   return (
     <div
+      data-book-cover={bookId}
       className={cn('relative aspect-[2/3] select-none', className)}
       style={{ ['--thickness' as string]: `${thickness}%` }}
     >

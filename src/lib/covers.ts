@@ -58,3 +58,45 @@ export function spineThickness(pageCount: number): number {
   const percent = 1.4 + Math.min(1, Math.max(0, t)) * 8.4
   return Math.round(percent * 10) / 10
 }
+
+/**
+ * Page count → depth of the page block inside the open reader, in pixels.
+ *
+ * The companion to `spineThickness`, which is a proportion of a cover because
+ * a shelf card can be any size. Here the measurement is absolute: the reader
+ * fits the page to the viewport, so the block has to be a real number of
+ * pixels or a book on a phone would show a hairline and the same book on a
+ * desktop a plank.
+ *
+ * The same logarithmic feel, deliberately shallower than the shelf's. A block
+ * seen edge-on beside an open page is in the reader's peripheral vision the
+ * whole time they are reading; at shelf proportions it stops being a detail
+ * and starts being furniture.
+ *
+ * Roughly: 30 pages ≈ 4px, 150 ≈ 10px, 400 ≈ 14px, 900+ ≈ 20px.
+ */
+export function blockDepth(pageCount: number): number {
+  if (pageCount <= 0) return 3
+  const t = (Math.log10(Math.max(pageCount, 12)) - 1.3) / 1.9
+  return Math.round(3 + Math.min(1, Math.max(0, t)) * 17)
+}
+
+/**
+ * How that depth divides between the two halves of an open book.
+ *
+ * The whole point of the effect: what is behind you piles up on the left and
+ * what is left thins on the right, and the two always sum to the book. Opening
+ * an eight-hundred-page book at page 5 should look nothing like opening it at
+ * page 700, and until now it looked exactly the same.
+ *
+ * `page` is the page on the right — the one being read — so the leaves already
+ * turned are the ones before it.
+ */
+export function blockSplit(page: number, pageCount: number, depth: number): { left: number; right: number } {
+  if (pageCount <= 1) return { left: 0, right: 0 }
+  const read = Math.min(1, Math.max(0, (page - 1) / (pageCount - 1)))
+  const left = Math.round(depth * read * 10) / 10
+  // Subtracted rather than computed from `1 - read`, so rounding can never
+  // make the two halves add up to more or less than the book.
+  return { left, right: Math.round((depth - left) * 10) / 10 }
+}

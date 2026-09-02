@@ -1,6 +1,7 @@
 export { db, newId, FolioDB } from './schema'
 export { booksRepo, type NewBookInput } from './booksRepo'
 export { collectionsRepo } from './collectionsRepo'
+export { notesRepo, type NewNoteInput } from './notesRepo'
 export { highlightsRepo, type NewHighlightInput } from './highlightsRepo'
 export { bookmarksRepo } from './bookmarksRepo'
 export { annotationsRepo, type NewAnnotation } from './annotationsRepo'

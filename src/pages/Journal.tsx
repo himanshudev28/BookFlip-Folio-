@@ -9,12 +9,17 @@ import {
   byBook,
   formatDay,
   formatDuration,
+  formatPageRange,
   inMonth,
   localMonth,
   monthGrid,
+  relativeDay,
   streak,
+  timeline,
   totals,
+  type TimelineDay,
 } from '@/lib/reading/stats'
+import type { BookSummary } from '@/types'
 import { cn } from '@/lib/cn'
 
 /**
@@ -34,6 +39,9 @@ export function JournalPage() {
   // names (see booksRepo.toSummary).
   const books = useLiveQuery(() => booksRepo.listSummaries(), [], [])
   const [month, setMonth] = useState(() => localMonth())
+  // A fortnight is about as far back as anyone scrolls without meaning to; the
+  // rest is one tap away rather than several hundred rows nobody asked for.
+  const [daysShown, setDaysShown] = useState(14)
 
   const titles = useMemo(() => new Map(books.map((b) => [b.id, b])), [books])
 
@@ -42,6 +50,7 @@ export function JournalPage() {
   const weeks = useMemo(() => monthGrid(month, days), [days, month])
   const perBook = useMemo(() => byBook(days), [days])
   const run = useMemo(() => streak(days), [days])
+  const history = useMemo(() => timeline(days), [days])
 
   const hasAnything = all.seconds > 0 || all.pages > 0
 
@@ -74,6 +83,30 @@ export function JournalPage() {
                 {run} days in a row.
               </p>
             )}
+
+            {/* The history itself. First, because "what did I read yesterday" is
+                the question people come here with; the calendar below answers
+                the different one about the shape of a month. */}
+            <section className="mb-12">
+              <h2 className="mb-4 text-[0.625rem] font-medium uppercase tracking-[0.11em] text-ink-muted">
+                Timeline
+              </h2>
+
+              <div className="space-y-7">
+                {history.slice(0, daysShown).map((entry) => (
+                  <TimelineSection key={entry.date} day={entry} books={titles} />
+                ))}
+              </div>
+
+              {history.length > daysShown && (
+                <button
+                  onClick={() => setDaysShown((n) => n + 30)}
+                  className="mt-7 text-[0.75rem] text-[var(--accent)] underline underline-offset-4 transition-opacity hover:opacity-75"
+                >
+                  Earlier reading
+                </button>
+              )}
+            </section>
 
             <section className="mb-10">
               <div className="mb-3 flex items-center justify-between">
@@ -131,6 +164,65 @@ export function JournalPage() {
         )}
       </div>
     </AppShell>
+  )
+}
+
+/**
+ * One day of the timeline.
+ *
+ * The date is set as a running head with a rule under it, and the day's total
+ * sits at the other end of that rule — so a day can be weighed at a glance
+ * without reading any of the books on it.
+ */
+function TimelineSection({ day, books }: { day: TimelineDay; books: Map<string, BookSummary> }) {
+  return (
+    <div>
+      <div className="mb-2.5 flex items-baseline justify-between gap-4 border-b border-[var(--rule)] pb-1.5">
+        <h3 className="font-ui text-[0.75rem] font-medium text-ink">{relativeDay(day.date)}</h3>
+        <span className="shrink-0 text-[0.6875rem] tabular-nums text-ink-faint">
+          {formatDuration(day.seconds)}
+        </span>
+      </div>
+
+      <ul className="space-y-2">
+        {day.entries.map((entry) => {
+          const book = books.get(entry.bookId)
+          const range = formatPageRange(entry.firstPage, entry.lastPage)
+          const body = (
+            <div className="flex items-baseline justify-between gap-4 py-0.5">
+              <div className="min-w-0">
+                <p className="truncate font-ui text-[0.8125rem] text-ink-secondary">
+                  {book?.title ?? 'A book you have since removed'}
+                </p>
+                <p className="mt-0.5 text-[0.6875rem] tabular-nums text-ink-faint">
+                  {/* Days recorded before page ranges existed fall back to the
+                      count of turns, which is what was known at the time. */}
+                  {range ?? (entry.pages > 0 ? `${entry.pages} pages turned` : '—')}
+                </p>
+              </div>
+              <span className="shrink-0 text-[0.6875rem] tabular-nums text-ink-muted">
+                {formatDuration(entry.seconds)}
+              </span>
+            </div>
+          )
+
+          return (
+            <li key={entry.bookId}>
+              {book ? (
+                <Link
+                  to={`/read/${entry.bookId}`}
+                  className="block transition-opacity duration-150 hover:opacity-70"
+                >
+                  {body}
+                </Link>
+              ) : (
+                <div className="opacity-60">{body}</div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
   )
 }
 

@@ -24,6 +24,18 @@ import sampleUrl from '@/assets/page-turn.wav?url'
 
 let ctx: AudioContext | null = null
 
+/**
+ * The one AudioContext the app has.
+ *
+ * Shared with `src/lib/ambience.ts` deliberately. Browsers cap how many audio
+ * contexts a page may create, and two of them means two independent
+ * suspend/resume states — so the rain would keep going after a page turn had
+ * quietly unlocked audio, or not start at all.
+ */
+export function sharedAudioContext(): AudioContext | null {
+  return context()
+}
+
 function context(): AudioContext | null {
   if (ctx) return ctx
   const Ctor = window.AudioContext ?? (window as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext

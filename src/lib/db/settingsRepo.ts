@@ -27,6 +27,14 @@ export const DEFAULT_SETTINGS: Settings = {
   chromeMode: 'auto-hide',
   // Off by default: a reading app that makes noise unasked is an intrusion.
   soundVolume: 0,
+  // On. The set pieces are how the product introduces itself, and the switch
+  // exists for the reader who has met it and would now rather it got out of
+  // the way — which is not the state anyone starts in.
+  advancedMotion: true,
+  // Silence, for the same reason. Ambience is a thing a reader goes and asks
+  // for; a book that starts raining when you open it is not atmosphere.
+  ambience: 'none',
+  ambienceVolume: 0.35,
   // Covers first. The shelf view is the more beautiful of the two and the one
   // worth showing a new reader, but it is spines — and a shelf of spines is
   // unreadable until the titles are ones you already know.

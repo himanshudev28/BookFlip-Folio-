@@ -182,15 +182,35 @@ export const booksRepo = {
    * chance to forget: annotations were added in v2 and never cleaned up, so
    * deleting a book left its ink behind forever — invisible, unreachable, and
    * still occupying the reader's storage quota.
+   *
+   * `notes` is the one deliberate exception, and it is not an oversight. A
+   * highlight is a mark on a page and cannot outlive the page; a note is the
+   * reader's own thinking, filed in its own area beside notes from other books,
+   * and deleting a PDF is not a request to burn what they wrote about it. Each
+   * note carries `sourceTitle`, so it stays readable once the book is gone.
    */
   async remove(id: BookId): Promise<void> {
-    await db.transaction('rw', db.books, db.highlights, db.bookmarks, db.annotations, db.readingDays, async () => {
-      await db.highlights.where('bookId').equals(id).delete()
-      await db.bookmarks.where('bookId').equals(id).delete()
-      await db.annotations.where('bookId').equals(id).delete()
-      await db.readingDays.where('bookId').equals(id).delete()
-      await db.books.delete(id)
-    })
+    await db.transaction(
+      'rw',
+      [db.books, db.highlights, db.bookmarks, db.annotations, db.readingDays, db.notes],
+      async () => {
+        await db.highlights.where('bookId').equals(id).delete()
+        await db.bookmarks.where('bookId').equals(id).delete()
+        await db.annotations.where('bookId').equals(id).delete()
+        await db.readingDays.where('bookId').equals(id).delete()
+        // Notes are kept, but cut loose: the citation stays readable because it
+        // was copied onto the note, while the id — which now points at a book
+        // that cannot be opened — is cleared, so the note stops offering a link
+        // to nowhere.
+        await db.notes
+          .where('bookId')
+          .equals(id)
+          .modify((note) => {
+            note.bookId = null
+          })
+        await db.books.delete(id)
+      },
+    )
   },
 
   /**
@@ -203,13 +223,14 @@ export const booksRepo = {
     // stop at five tables and quietly stop type-checking past that.
     await db.transaction(
       'rw',
-      [db.books, db.highlights, db.bookmarks, db.annotations, db.readingDays, db.collections],
+      [db.books, db.highlights, db.bookmarks, db.annotations, db.readingDays, db.collections, db.notes],
       async () => {
         await db.highlights.clear()
         await db.bookmarks.clear()
         await db.annotations.clear()
         await db.readingDays.clear()
         await db.collections.clear()
+        await db.notes.clear()
         await db.books.clear()
       },
     )

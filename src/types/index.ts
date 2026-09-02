@@ -192,6 +192,48 @@ export interface ReadingDay {
   seconds: number
   /** Times the reader moved to a different page. */
   pagesTurned: number
+  /**
+   * The span of the book covered that day — "pages 187 → 214".
+   *
+   * The lowest and highest page the reader was actually on, not the first and
+   * last in time: someone who reads to 214, flips back to check page 190 and
+   * closes the book did not read "214 → 190". Null on rows written before the
+   * timeline existed, and on a day where nothing was opened.
+   */
+  firstPage: number | null
+  lastPage: number | null
+}
+
+/**
+ * An idea, kept.
+ *
+ * Deliberately not `Highlight.note`, which is a margin note written against one
+ * passage and belongs to it. A note here is a thought of the reader's own: it
+ * has a title, it outlives the passage that provoked it, and — the whole point
+ * of the separate area — it can sit alongside notes from a different book
+ * entirely. `bookId` is therefore nullable; an idea that came from nowhere in
+ * particular is still an idea.
+ */
+export interface Note {
+  id: string
+  title: string
+  body: string
+  bookId: BookId | null
+  pageNumber: number | null
+  /**
+   * The book's title as it stood when the note was written.
+   *
+   * Copied rather than joined, and that is the point: a note outlives the book
+   * it came from (see `booksRepo.remove`). A citation whose source silently
+   * became "Removed book" is a quotation nobody can place any more, which is
+   * most of what made it worth keeping.
+   */
+  sourceTitle: string
+  /** The passage it grew out of, quoted. Empty when it grew out of nothing. */
+  sourceText: string
+  tags: string[]
+  createdAt: ISODate
+  updatedAt: ISODate
 }
 
 /**
@@ -242,6 +284,18 @@ export type BackdropId = 'none' | 'walnut' | 'linen' | 'slate' | 'dusk' | 'custo
  * `grid` is their covers, and `list` is the one that stays usable at four
  * hundred books, where covers have stopped being how you find anything.
  */
+/**
+ * Room tone for reading, off by default.
+ *
+ * Every one of these is synthesised in `src/lib/ambience.ts` rather than
+ * streamed or bundled as audio. That is not a shortcut: a reading app whose
+ * defining promise is that it works with the Wi-Fi off cannot have a feature
+ * that goes silent the moment it does, and four minutes of loopable rain is
+ * several megabytes that every reader would pay for in their precache whether
+ * or not they ever turn it on.
+ */
+export type AmbienceId = 'none' | 'rain' | 'fire' | 'library' | 'cafe'
+
 export type ShelfView = 'shelf' | 'grid' | 'list'
 
 /**
@@ -266,6 +320,24 @@ export interface Settings {
   chromeMode: ChromeMode
   /** Page-turn sound, 0 = silent. */
   soundVolume: number
+  /**
+   * The choreographed sequences, on or off (spec §38).
+   *
+   * Deliberately its own switch rather than a fourth step on `animationMode`.
+   * That control is about how much motion the reader can tolerate and it
+   * governs the page turn, the hovers, every transition in the app. This one
+   * governs only the set pieces — a book landing on the shelf, a cover opening
+   * into the reader, a highlight drawn on like a marker — which are the parts
+   * someone may simply find slow once they have seen them a hundred times,
+   * while still wanting everything else to move.
+   *
+   * A reader who has asked their system for reduced motion never sees these,
+   * whatever this says. Accessibility is not a preference this can outvote.
+   */
+  advancedMotion: boolean
+  /** Room tone while reading. `none` — silence — is the default. */
+  ambience: AmbienceId
+  ambienceVolume: number
   shelfView: ShelfView
   librarySort: LibrarySort
   /**

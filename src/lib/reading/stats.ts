@@ -186,3 +186,91 @@ export function streak(entries: ReadingDay[], today: Date = new Date()): number 
   }
   return count
 }
+
+/* ---------------------------------------------------------------------------
+   The timeline
+--------------------------------------------------------------------------- */
+
+export interface TimelineEntry {
+  bookId: string
+  seconds: number
+  pages: number
+  firstPage: number | null
+  lastPage: number | null
+}
+
+export interface TimelineDay {
+  date: string
+  seconds: number
+  entries: TimelineEntry[]
+}
+
+/**
+ * Reading, newest day first, with the books read on each.
+ *
+ * The shape the journal is actually read in: a person scrolling their own
+ * history is asking "what did I do yesterday", not "how does August compare
+ * with July". The calendar answers the second question and this answers the
+ * first, which is why both exist.
+ *
+ * Days with nothing on them are dropped rather than rendered empty — a
+ * timeline is a list of things that happened, and a run of blank Tuesdays is
+ * the same reproach the streak counter was written to avoid.
+ */
+export function timeline(entries: ReadingDay[], limit = Infinity): TimelineDay[] {
+  const byDate = new Map<string, TimelineDay>()
+
+  for (const entry of entries) {
+    if (entry.seconds <= 0 && entry.pagesTurned <= 0) continue
+    const day = byDate.get(entry.date) ?? { date: entry.date, seconds: 0, entries: [] }
+    day.seconds += entry.seconds
+    day.entries.push({
+      bookId: entry.bookId,
+      seconds: entry.seconds,
+      pages: entry.pagesTurned,
+      firstPage: entry.firstPage,
+      lastPage: entry.lastPage,
+    })
+    byDate.set(entry.date, day)
+  }
+
+  const days = [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date))
+  // Longest sitting first within a day: on a day spent mostly in one book and
+  // dipping into another, the one that was actually read leads.
+  for (const day of days) day.entries.sort((a, b) => b.seconds - a.seconds)
+  return days.slice(0, limit)
+}
+
+/**
+ * "Today", "Yesterday", "Monday", "28 Aug" — how far back it is, in the words
+ * a person would use for that distance.
+ *
+ * Weekday names only inside the last week, where "Monday" is unambiguous. Past
+ * that it becomes a date, because "Monday" three weeks ago is a puzzle.
+ */
+export function relativeDay(date: string, today: Date = new Date()): string {
+  const [year, month, day] = date.split('-').map(Number)
+  if (!year || !month || !day) return date
+
+  const at = new Date(year, month - 1, day)
+  const midnight = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+  const days = Math.round((midnight.getTime() - at.getTime()) / 86400000)
+
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Yesterday'
+  if (days > 1 && days < 7) return at.toLocaleDateString(undefined, { weekday: 'long' })
+  return formatDay(date, today)
+}
+
+/**
+ * "Pages 201 → 214", or "Page 201" for a day that stayed put.
+ *
+ * Null when the day predates the page range being recorded at all — the
+ * journal says nothing rather than inventing a span, because a made-up range
+ * is indistinguishable from a real one on the page.
+ */
+export function formatPageRange(firstPage: number | null, lastPage: number | null): string | null {
+  if (firstPage === null || lastPage === null) return null
+  if (firstPage === lastPage) return `Page ${firstPage}`
+  return `Pages ${firstPage} → ${lastPage}`
+}

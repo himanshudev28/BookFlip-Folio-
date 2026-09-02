@@ -36,7 +36,7 @@ export const BookListView = memo(function BookListView({
 }: {
   books: BookSummary[]
   collections: Collection[]
-  onOpen: (id: string) => void
+  onOpen: (id: string, from?: HTMLElement) => void
   onMenu: (id: string, anchor: HTMLElement) => void
 }) {
   const byId = new Map(collections.map((c) => [c.id, c]))
@@ -52,10 +52,11 @@ export const BookListView = memo(function BookListView({
             <button
               draggable
               onDragStart={(e) => startBookDrag(e, book.id)}
-              onClick={() => onOpen(book.id)}
+              onClick={(e) => onOpen(book.id, e.currentTarget)}
               className="flex w-full items-center gap-4 py-2.5 pl-1 pr-12 text-left transition-colors duration-150 hover:bg-[var(--accent-wash)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]"
             >
               <BookCover
+                bookId={book.id}
                 title={book.title}
                 author={book.author}
                 cover={book.cover}

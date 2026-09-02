@@ -12,7 +12,7 @@ import type { BookSummary } from '@/types'
 
 interface BookCardProps {
   book: BookSummary
-  onOpen: (id: string) => void
+  onOpen: (id: string, from?: HTMLElement) => void
   onMenu: (id: string, anchor: HTMLElement) => void
 }
 
@@ -75,11 +75,11 @@ export const BookCard = memo(function BookCard({ book, onOpen, onMenu }: BookCar
         onPointerMove={handlePointerMove}
         onPointerEnter={() => setHovered(true)}
         onPointerLeave={handlePointerLeave}
-        onClick={() => onOpen(book.id)}
+        onClick={(e) => onOpen(book.id, e.currentTarget)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
-            onOpen(book.id)
+            onOpen(book.id, e.currentTarget)
           }
         }}
         className="relative cursor-pointer rounded-[2px_4px_4px_2px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-4 focus-visible:ring-offset-[var(--ground)]"
@@ -88,6 +88,7 @@ export const BookCard = memo(function BookCard({ book, onOpen, onMenu }: BookCar
         transition={maybe(lift, reduced)}
       >
         <BookCover
+          bookId={book.id}
           title={book.title}
           author={book.author}
           cover={book.cover}

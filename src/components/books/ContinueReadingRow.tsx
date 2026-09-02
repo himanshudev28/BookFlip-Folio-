@@ -26,7 +26,7 @@ export function ContinueReadingRow({
   onOpen,
 }: {
   books: BookSummary[]
-  onOpen: (id: string) => void
+  onOpen: (id: string, from?: HTMLElement) => void
 }) {
   const reduced = useReducedMotion()
   if (books.length === 0) return null
@@ -42,12 +42,13 @@ export function ContinueReadingRow({
         {books.map((book) => (
           <motion.button
             key={book.id}
-            onClick={() => onOpen(book.id)}
+            onClick={(e) => onOpen(book.id, e.currentTarget)}
             whileHover={reduced ? undefined : { y: -3 }}
             transition={maybe(lift, reduced)}
             className="group flex w-[280px] shrink-0 snap-start items-center gap-4 rounded-xl border border-[var(--rule)] bg-[var(--surface)] p-3 text-left transition-colors duration-200 hover:border-[var(--rule-strong)]"
           >
             <BookCover
+              bookId={book.id}
               title={book.title}
               author={book.author}
               cover={book.cover}

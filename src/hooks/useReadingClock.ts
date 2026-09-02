@@ -42,6 +42,11 @@ const TICK_MS = 1000
 export function useReadingClock(bookId: string | undefined, page: number, enabled: boolean): void {
   const pending = useRef({ seconds: 0, turns: 0 })
   const lastPage = useRef(page)
+  // Read at flush time rather than captured by the effect: the timer is built
+  // once per book and would otherwise bank every minute against whichever page
+  // happened to be open when the reader first arrived.
+  const pageRef = useRef(page)
+  pageRef.current = page
 
   // Page turns are counted here rather than inside the clock effect, so that
   // turning a page does not tear down and rebuild the timer.
@@ -83,7 +88,7 @@ export function useReadingClock(bookId: string | undefined, page: number, enable
       // does not lose a fraction of a second on every single flush.
       const whole = Math.floor(seconds)
       pending.current = { seconds: seconds - whole, turns: 0 }
-      if (whole > 0 || turns > 0) void readingRepo.record(bookId, whole, turns)
+      if (whole > 0 || turns > 0) void readingRepo.record(bookId, whole, turns, pageRef.current)
     }
 
     const onVisibility = () => {

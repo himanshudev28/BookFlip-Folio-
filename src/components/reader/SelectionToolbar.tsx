@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { motion } from 'motion/react'
-import { Check, Copy, StickyNote } from 'lucide-react'
+import { Check, Copy, NotebookPen, StickyNote } from 'lucide-react'
 import { HIGHLIGHT_SWATCH } from '@/lib/highlights/anchor'
 import type { HighlightColor } from '@/types'
 import type { ActiveSelection } from '@/hooks/useTextSelection'
@@ -18,16 +18,19 @@ export function SelectionToolbar({
   selection,
   onHighlight,
   onNote,
+  onKeep,
   onCopy,
 }: {
   selection: ActiveSelection
   onHighlight: (color: HighlightColor) => void
   onNote: () => void
+  /** Take the passage out to My Notes as an idea of its own. */
+  onKeep: () => void
   onCopy: () => void
 }) {
   const [copied, setCopied] = useState(false)
 
-  const TOOLBAR_WIDTH = 232
+  const TOOLBAR_WIDTH = 272
   const left = Math.min(Math.max(selection.x, TOOLBAR_WIDTH / 2 + 12), window.innerWidth - TOOLBAR_WIDTH / 2 - 12)
   const flipped = selection.y < 96
   const top = flipped ? selection.y + 34 : selection.y - 14
@@ -58,13 +61,24 @@ export function SelectionToolbar({
 
       <span className="mx-0.5 h-5 w-px bg-[var(--rule)]" />
 
+      {/* Two different things, and the titles carry the difference: one stays
+          in the margin beside the passage, the other leaves the book. */}
       <button
         onClick={onNote}
-        aria-label="Add note"
-        title="Add note"
+        aria-label="Note in the margin"
+        title="Note in the margin"
         className="grid h-8 w-8 place-items-center rounded-full text-ink-secondary transition-colors hover:bg-[var(--accent-wash)] hover:text-ink"
       >
         <StickyNote size={15} strokeWidth={1.7} />
+      </button>
+
+      <button
+        onClick={onKeep}
+        aria-label="Keep in My Notes"
+        title="Keep in My Notes"
+        className="grid h-8 w-8 place-items-center rounded-full text-ink-secondary transition-colors hover:bg-[var(--accent-wash)] hover:text-ink"
+      >
+        <NotebookPen size={15} strokeWidth={1.7} />
       </button>
 
       <button

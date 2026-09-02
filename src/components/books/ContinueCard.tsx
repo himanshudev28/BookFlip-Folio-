@@ -40,7 +40,13 @@ function since(ts: number | null): string {
  * the reader is checking: not how far through they are as a fraction, but
  * whether this is really the place they stopped.
  */
-export function ContinueCard({ book, onOpen }: { book: BookSummary; onOpen: (id: string) => void }) {
+export function ContinueCard({
+  book,
+  onOpen,
+}: {
+  book: BookSummary
+  onOpen: (id: string, from?: HTMLElement) => void
+}) {
   const reduced = useReducedMotion()
   const ref = useRef<HTMLButtonElement>(null)
   const [hovered, setHovered] = useState(false)
@@ -66,7 +72,7 @@ export function ContinueCard({ book, onOpen }: { book: BookSummary; onOpen: (id:
   return (
     <motion.button
       ref={ref}
-      onClick={() => onOpen(book.id)}
+      onClick={(e) => onOpen(book.id, e.currentTarget)}
       onPointerMove={onPointerMove}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => {
@@ -95,6 +101,7 @@ export function ContinueCard({ book, onOpen }: { book: BookSummary; onOpen: (id:
         transition={maybe(lift, reduced)}
       >
         <BookCover
+          bookId={book.id}
           title={book.title}
           author={book.author}
           cover={book.cover}

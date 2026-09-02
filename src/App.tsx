@@ -6,8 +6,10 @@ import { HighlightsPage } from '@/pages/Highlights'
 import { BookmarksPage } from '@/pages/Bookmarks'
 import { DiscoverPage } from '@/pages/Discover'
 import { JournalPage } from '@/pages/Journal'
+import { NotesPage } from '@/pages/Notes'
 import { SettingsPage } from '@/pages/Settings'
 import { PwaBanners } from '@/components/ui/PwaBanners'
+import { useAdvancedMotionAttribute } from '@/hooks/useAdvancedMotion'
 import { useSettings } from '@/hooks/useSettings'
 import { settingsRepo } from '@/lib/db'
 import { applyTheme, watchSystemTheme } from '@/lib/theme'
@@ -19,6 +21,10 @@ const PdfHarnessPage = lazy(() => import('@/pages/PdfHarness').then((m) => ({ de
 
 export default function App() {
   const settings = useSettings()
+
+  // Publishes the set-piece switch to CSS, for the animations that are drawn
+  // by keyframes rather than by Motion. See `useAdvancedMotionAttribute`.
+  useAdvancedMotionAttribute()
 
   // Bring a returning reader's settings up to the current shipped defaults,
   // once, before anything reads them for real. Guarded inside the repo, so
@@ -50,6 +56,7 @@ export default function App() {
       />
       <Route path="/discover" element={<DiscoverPage />} />
       <Route path="/highlights" element={<HighlightsPage />} />
+      <Route path="/notes" element={<NotesPage />} />
       <Route path="/bookmarks" element={<BookmarksPage />} />
       <Route path="/journal" element={<JournalPage />} />
       <Route path="/settings" element={<SettingsPage />} />

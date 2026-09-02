@@ -214,6 +214,22 @@
   }
 }
 
+/* A saved highlight.
+   Multiply keeps the ink underneath readable, the way a real marker sits under
+   the print rather than over it, and the stroke is drawn on from the left. */
+.folio-mark {
+  mix-blend-mode: multiply;
+  animation: folio-mark 260ms var(--ease-paper) both;
+  animation-delay: var(--mark-delay, 0ms);
+}
+
+/* Advanced animations off (spec §38): the mark is simply there. The wash and
+   its blending stay exactly as they were — this switch is about choreography,
+   not about how a highlight looks. */
+:root[data-motion='plain'] .folio-mark {
+  animation: none;
+}
+
 /* Dark reading mode: a translucent wash over dark paper reads as grubby, so
    the marks become luminous instead of subtractive. */
 :root[data-theme='dark'] [data-paper='dark'] .folio-mark {

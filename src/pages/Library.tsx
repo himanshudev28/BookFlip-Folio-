@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { BookCard } from '@/components/books/BookCard'
+import { BookOpenTransition, coverRect, type OpenOrigin } from '@/components/books/BookOpenTransition'
 import { BookMenu, type MenuAnchor } from '@/components/books/BookMenu'
 import { BookListView } from '@/components/books/BookListView'
 import { BookShelfView } from '@/components/books/BookShelfView'
@@ -21,6 +22,7 @@ import { ViewToggle } from '@/components/books/ViewToggle'
 import { filterBooks, useBooks, useContinueReading } from '@/hooks/useBooks'
 import { useBookImport } from '@/hooks/useBookImport'
 import { useCollections } from '@/hooks/useCollections'
+import { useAdvancedMotion } from '@/hooks/useAdvancedMotion'
 import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { useSettings } from '@/hooks/useSettings'
 import { lift, maybe, settle } from '@/lib/motion'
@@ -63,10 +65,57 @@ export function LibraryPage() {
   const [filing, setFiling] = useState<string | null>(null)
   const [deletingShelf, setDeletingShelf] = useState<Collection | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
+  /** The book currently being lifted off the shelf and opened (spec §38). */
+  const [opening, setOpening] = useState<OpenOrigin | null>(null)
+  /** Books that have just arrived, so they can land rather than appear. */
+  const [landing, setLanding] = useState<string[]>([])
 
-  const { jobs, importFiles, dismiss, duplicate } = useBookImport()
+  const advanced = useAdvancedMotion()
+  const booksRef = useRef<typeof books>(books)
+  booksRef.current = books
+  /** Guards against a second book being opened while one is already opening. */
+  const openingRef = useRef(false)
 
-  const openBook = useCallback((id: string) => navigate(`/read/${id}`), [navigate])
+  const { jobs, importFiles, dismiss, duplicate } = useBookImport((id) => {
+    setLanding((current) => [...current, id])
+    // Cleared once the landing has played. Left in place, the entrance would
+    // replay every time the shelf re-sorted or a filter changed, and a book
+    // that keeps falling onto the shelf is a book that looks broken.
+    window.setTimeout(() => setLanding((current) => current.filter((b) => b !== id)), 1600)
+  })
+
+  /**
+   * Opening a book.
+   *
+   * With the set pieces on, the route change waits for the cover to open — the
+   * transition owns the navigation and calls back when the book fills the
+   * screen. With them off, or when the book has no cover on screen to lift
+   * (a search that just changed, a keyboard activation from off-screen), this
+   * is what it always was: a navigation.
+   */
+  const openBook = useCallback(
+    (id: string, from?: HTMLElement) => {
+      // A sequence is already running. The overlay does not take pointer
+      // events, so the shelf underneath is still live for the six hundred
+      // milliseconds it plays, and a second click would start a second book
+      // opening on top of the first.
+      if (openingRef.current) return
+
+      if (!advanced) {
+        navigate(`/read/${id}`)
+        return
+      }
+      const book = booksRef.current?.find((b) => b.id === id)
+      const rect = coverRect(id, from)
+      if (!book || !rect) {
+        navigate(`/read/${id}`)
+        return
+      }
+      openingRef.current = true
+      setOpening({ book, rect })
+    },
+    [advanced, navigate],
+  )
   const openMenu = useCallback((bookId: string, element: HTMLElement) => setMenu({ bookId, element }), [])
 
   const say = useCallback((text: string, undo?: () => void) => {
@@ -382,12 +431,36 @@ export function LibraryPage() {
                         <motion.div
                           key={book.id}
                           layout={!reduced}
-                          initial={reduced ? false : { opacity: 0, y: 14, scale: 0.96 }}
-                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          // A book that has just been imported is *placed* on
+                          // the shelf: it comes down from above, tips as it
+                          // falls, and settles. Every other book on the shelf
+                          // simply fades up, because a whole shelf raining
+                          // books on every filter change would be a fairground.
+                          initial={
+                            reduced
+                              ? false
+                              : landing.includes(book.id) && advanced
+                                ? { opacity: 0, y: -150, rotate: 7, scale: 1.05 }
+                                : { opacity: 0, y: 14, scale: 0.96 }
+                          }
+                          animate={{ opacity: 1, y: 0, rotate: 0, scale: 1 }}
                           // A removed book slides off the shelf rather than
-                          // blinking out (spec §20).
-                          exit={reduced ? { opacity: 0 } : { opacity: 0, x: -26, rotate: -5, scale: 0.94 }}
-                          transition={maybe(settle, reduced)}
+                          // blinking out (spec §20). With the set pieces off it
+                          // just goes — but the shelf still closes the gap,
+                          // because `layout` is ordinary motion, not a flourish.
+                          exit={
+                            reduced || !advanced
+                              ? { opacity: 0, transition: { duration: 0.14 } }
+                              : { opacity: 0, x: -26, rotate: -5, scale: 0.94 }
+                          }
+                          transition={
+                            landing.includes(book.id) && advanced && !reduced
+                              ? // Under-damped on purpose: it lands, gives a
+                                // little, and settles. Critically damped, the
+                                // same drop reads as a slide.
+                                { type: 'spring', stiffness: 220, damping: 17, mass: 1.1 }
+                              : maybe(settle, reduced)
+                          }
                         >
                           <BookCard book={book} onOpen={openBook} onMenu={openMenu} />
                         </motion.div>
@@ -459,6 +532,18 @@ export function LibraryPage() {
           ))}
         </AnimatePresence>
       </div>
+
+      {opening && (
+        <BookOpenTransition
+          origin={opening}
+          onDone={() => {
+            const id = opening.book.id
+            setOpening(null)
+            openingRef.current = false
+            navigate(`/read/${id}`)
+          }}
+        />
+      )}
 
       {menu && menuBook && (
         <BookMenu

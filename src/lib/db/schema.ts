@@ -5,6 +5,7 @@ import type {
   Bookmark,
   Collection,
   Highlight,
+  Note,
   ReadingDay,
   Settings,
   StoredAsset,
@@ -35,6 +36,7 @@ export class FolioDB extends Dexie {
   assets!: EntityTable<StoredAsset, 'id'>
   readingDays!: EntityTable<ReadingDay, 'id'>
   collections!: EntityTable<Collection, 'id'>
+  notes!: EntityTable<Note, 'id'>
 
   constructor() {
     super('folio')
@@ -91,6 +93,30 @@ export class FolioDB extends Dexie {
             // Someone who already read a book to the last page has finished it,
             // whatever day that was; `updatedAt` is the closest date on record.
             book.finishedAt ??= book.progress >= 0.999 ? book.updatedAt : null
+          }),
+      )
+
+    // v6 — the notes area, and the page range a reading day covered.
+    //
+    // `bookId` is indexed because the one query notes have beyond "all of
+    // them" is "everything I wrote about this book"; `*tags` because a note
+    // area that cannot be filed is a pile. `title` and `body` are not indexed
+    // and never will be — searching prose is a scan, and IndexedDB has no
+    // full-text index to offer.
+    this.version(6)
+      .stores({
+        notes: 'id, bookId, createdAt, updatedAt, *tags',
+      })
+      .upgrade((tx) =>
+        // Explicit nulls rather than absent fields, so "this day predates the
+        // timeline" and "this day recorded no pages" read the same downstream
+        // instead of one of them being `undefined` and formatting as "NaN".
+        tx
+          .table<ReadingDay>('readingDays')
+          .toCollection()
+          .modify((day) => {
+            day.firstPage ??= null
+            day.lastPage ??= null
           }),
       )
   }

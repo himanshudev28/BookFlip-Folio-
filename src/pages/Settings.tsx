@@ -1,24 +1,27 @@
 import { useState } from 'react'
-import { Download, HardDrive, Lock, Monitor, Moon, Sun, Trash2 } from 'lucide-react'
+import { Download, Lock, Monitor, Moon, Sun } from 'lucide-react'
 import { AppShell } from '@/components/ui/AppShell'
+import { AdvancedMotionToggle } from '@/components/settings/AdvancedMotionToggle'
 import { BackupPanel } from '@/components/settings/BackupPanel'
+import { ReadingRoomPanel } from '@/components/settings/ReadingRoomPanel'
+import { StoragePanel } from '@/components/settings/StoragePanel'
 import { Button } from '@/components/ui/Button'
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog'
 import { ReaderSettings } from '@/components/reader/ReaderSettings'
 import { useSettings } from '@/hooks/useSettings'
+import { useAmbience } from '@/hooks/useAmbience'
 import { useStorage } from '@/hooks/useStorage'
-import { useInstallPrompt, isStandalone } from '@/lib/pwa/useInstallPrompt'
 import { booksRepo, settingsRepo, db } from '@/lib/db'
-import { formatBytes, requestPersistentStorage } from '@/lib/storage/estimate'
 import type { ThemeMode } from '@/types'
 import { cn } from '@/lib/cn'
 
 export function SettingsPage() {
   const settings = useSettings()
   const storage = useStorage()
-  const { canInstall, install } = useInstallPrompt()
   const [clearing, setClearing] = useState(false)
-  const [persistMsg, setPersistMsg] = useState('')
+  // So the ambience tiles below can be heard as they are chosen. Bound to this
+  // screen, so walking away from Settings ends the audition.
+  useAmbience(settings.ambience, settings.ambienceVolume, true)
 
   /**
    * Exports metadata only — highlights, bookmarks, progress and titles — and
@@ -49,11 +52,6 @@ export function SettingsPage() {
     a.click()
     URL.revokeObjectURL(url)
   }
-
-  const usedPct =
-    storage?.usageBytes !== undefined && storage.quotaBytes
-      ? Math.min(100, (storage.usageBytes / storage.quotaBytes) * 100)
-      : null
 
   return (
     <AppShell>
@@ -90,118 +88,48 @@ export function SettingsPage() {
           </div>
         </Panel>
 
+        {/* ---- Motion (spec §38) ----
+             Above Reading, because it is about the app rather than about a
+             book, and because the Motion control inside Reading is the one it
+             most needs to be told apart from. */}
+        <Panel title="Motion">
+          <AdvancedMotionToggle settings={settings} />
+        </Panel>
+
         {/* ---- Reading ---- */}
         <Panel title="Reading" description="Defaults for every book you open.">
           <ReaderSettings settings={settings} canDouble />
         </Panel>
 
-        {/* ---- Storage (spec §8) ---- */}
+        {/* ---- Reading room: install, and what survives losing the network ---- */}
+        <Panel
+          title="Reading room"
+          description="Folio runs as its own app, and keeps working when the connection does not."
+        >
+          <ReadingRoomPanel />
+        </Panel>
+
+        {/* ---- Storage (spec §8, §20) ---- */}
         <Panel
           title="Library storage"
           description="Everything Folio keeps lives in this browser, on this device."
         >
-          <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-3">
-            <Stat label="Books stored" value={storage ? String(storage.bookCount) : '—'} />
-            <Stat label="Your books" value={storage ? formatBytes(storage.libraryBytes) : '—'} />
-            <Stat
-              label="Space available"
-              value={
-                storage?.quotaBytes !== undefined && storage.usageBytes !== undefined
-                  ? formatBytes(storage.quotaBytes - storage.usageBytes)
-                  : 'Unknown'
-              }
-            />
-          </div>
-
-          {usedPct !== null && (
-            <div className="mb-5">
-              <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-sunken)]">
-                <div
-                  className="h-full rounded-full transition-[width] duration-700 ease-[var(--ease-paper)]"
-                  style={{
-                    width: `${Math.max(1, usedPct)}%`,
-                    background: storage?.nearLimit ? '#a13b3b' : 'var(--accent)',
-                  }}
-                />
-              </div>
-              <p className="mt-2 text-[0.6875rem] tabular-nums text-ink-faint">
-                {formatBytes(storage!.usageBytes!)} of {formatBytes(storage!.quotaBytes!)} used by this site
-              </p>
-            </div>
-          )}
-
-          {storage?.nearLimit && (
-            <p className="mb-5 rounded-lg border border-[#a13b3b]/30 bg-[#a13b3b]/[0.06] p-3 text-[0.75rem] leading-relaxed text-ink-secondary">
-              You are close to this browser's storage limit. Remove a book you have finished before
-              adding more, or the browser may start evicting data on its own.
-            </p>
-          )}
-
-          {storage && !storage.persisted && (
-            <div className="mb-5 flex items-start gap-3 rounded-lg bg-[var(--surface-sunken)] p-3">
-              <HardDrive size={15} strokeWidth={1.6} className="mt-0.5 shrink-0 text-ink-muted" />
-              <div className="flex-1">
-                <p className="text-[0.75rem] leading-relaxed text-ink-secondary">
-                  Your library is not marked as persistent, so the browser could clear it if the device
-                  runs short of space.
-                </p>
-                <button
-                  onClick={async () => {
-                    const ok = await requestPersistentStorage()
-                    setPersistMsg(
-                      ok
-                        ? 'Your library is now marked persistent.'
-                        : 'The browser declined. It usually grants this after the app is installed or used a few times.',
-                    )
-                  }}
-                  className="mt-1.5 text-[0.75rem] text-[var(--accent)] underline underline-offset-2"
-                >
-                  Ask the browser to keep it
-                </button>
-                {persistMsg && <p className="mt-1.5 text-[0.6875rem] text-ink-faint">{persistMsg}</p>}
-              </div>
-            </div>
-          )}
-
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" size="sm" onClick={() => void exportLibrary()}>
-              <Download size={14} strokeWidth={1.8} />
-              Export library metadata
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setClearing(true)}
-              disabled={!storage || storage.bookCount === 0}
-              className="text-[#a13b3b] hover:bg-[#a13b3b]/10 hover:text-[#8f2f2f]"
-            >
-              <Trash2 size={14} strokeWidth={1.8} />
-              Clear local library
-            </Button>
-          </div>
+          <StoragePanel onClear={() => setClearing(true)} />
         </Panel>
-
-        {/* ---- Install ---- */}
-        {(canInstall || !isStandalone()) && (
-          <Panel title="Install" description="Folio runs as its own app, with no connection required.">
-            {canInstall ? (
-              <Button variant="primary" onClick={() => void install()}>
-                <Download size={15} strokeWidth={1.8} />
-                Install Folio
-              </Button>
-            ) : (
-              <p className="text-[0.8125rem] leading-relaxed text-ink-muted">
-                {isStandalone()
-                  ? 'Folio is installed and running as an app.'
-                  : 'Your browser has not offered installation here. In Safari, use Share → Add to Home Screen; in Chrome, look for the install icon in the address bar.'}
-              </p>
-            )}
-          </Panel>
-        )}
 
         {/* ---- Privacy (spec §36) ---- */}
         <Panel title="Backup" description="The only copy that survives a cleared browser.">
           <BackupPanel />
+          <div className="mt-5 border-t border-[var(--rule)] pt-4">
+            <p className="mb-3 text-[0.75rem] leading-relaxed text-ink-faint">
+              Or take just the reading — titles, progress, highlights and bookmarks as JSON, without
+              the PDFs, which are large and already on this device.
+            </p>
+            <Button variant="secondary" size="sm" onClick={() => void exportLibrary()}>
+              <Download size={14} strokeWidth={1.8} />
+              Export library metadata
+            </Button>
+          </div>
         </Panel>
 
         <Panel title="Privacy">
@@ -269,14 +197,5 @@ function Panel({
       {description && <p className="mb-4 mt-1.5 text-[0.8125rem] text-ink-faint">{description}</p>}
       <div className={description ? '' : 'mt-4'}>{children}</div>
     </section>
-  )
-}
-
-function Stat({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <p className="text-[0.625rem] uppercase tracking-[0.1em] text-ink-faint">{label}</p>
-      <p className="mt-1 font-display text-[1.5rem] leading-none text-ink">{value}</p>
-    </div>
   )
 }
